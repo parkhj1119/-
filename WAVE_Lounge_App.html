@@ -1,0 +1,2279 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WAVE LOUNGE - 스마트 마사지체어 컨트롤러</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tone.js for Sound Therapy Audio Synthesis -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+            display: ['Inter', '"Noto Sans KR"', 'sans-serif'],
+          },
+          colors: {
+            cream: '#F7F4EF',
+            sand: '#EAE3D5',
+            sandDark: '#DFD5C3',
+            amberGold: '#E6A15C',
+            amberDeep: '#C97F36',
+            charcoal: '#2D2926',
+            taupe: '#7A7167',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 커스텀 스크롤바 숨김 및 부드러운 전환 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 커스텀 레인지 슬라이더 */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #EAE3D5;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 20px;
+      width: 20px;
+      border-radius: 50%;
+      background: #2D2926;
+      border: 3px solid #F7F4EF;
+      box-shadow: 0 2px 6px rgba(45, 41, 38, 0.25);
+      margin-top: -7px;
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* S자 마사지 롤러 펄스 애니메이션 */
+    @keyframes rollerPulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.95); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+    .roller-active {
+      animation: rollerPulse 1.6s infinite ease-in-out;
+      transform-origin: center;
+      transform-box: fill-box;
+    }
+
+    /* AI 스캔 라인 애니메이션 */
+    @keyframes scanBeam {
+      0% { top: 10%; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 88%; opacity: 0; }
+    }
+    .ai-scan-line {
+      animation: scanBeam 2.2s infinite ease-in-out;
+    }
+
+    /* 음성 웨이브 바 애니메이션 */
+    @keyframes soundWave {
+      0%, 100% { height: 8px; }
+      50% { height: 28px; }
+    }
+    .wave-bar {
+      animation: soundWave 0.9s infinite ease-in-out;
+    }
+
+    /* 의자 리클라이닝 부드러운 전환 */
+    #chair-body-group, #chair-legrest-group, #chair-backrest-group {
+      transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 소개 페이지(iframe) 임베드 시 투명 배경 및 컴팩트 프레임 맞춤 */
+    html.embedded {
+      color-scheme: dark;
+      background: transparent !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    body.embedded {
+      background: transparent !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      min-height: 0 !important;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    body.embedded #app-frame {
+      color-scheme: light;
+      width: 390px !important;
+      height: 640px !important;
+      max-width: none !important;
+      max-height: none !important;
+      background-clip: padding-box;
+      box-shadow: none !important;
+    }
+    body.embedded #preview-card {
+      height: 168px !important;
+    }
+    body.embedded #chair-svg {
+      padding-top: 8px !important;
+    }
+  </style>
+<style id="no-chair-art">
+/* 앱 상단 : 실제 제품 사진 + 3단계 리클라이닝 각도 애니메이션 */
+#chair-svg{display:none!important}
+body #preview-card,body.embedded #preview-card{height:clamp(175px,28vh,300px)!important}
+#chair-photo{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;object-position:50% 72%;padding:30px 18px 8px;z-index:1;pointer-events:none;user-select:none;-webkit-user-drag:none;transform-origin:52% 76%;filter:drop-shadow(0 10px 12px rgba(45,41,38,.25));transition:transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),filter .5s,opacity .5s;will-change:transform,filter}
+</style>
+<style id="standalone-app-fit">
+  html:not(.embedded) body {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+  @media (max-width: 599px), (pointer: coarse) {
+    html:not(.embedded) body {
+      padding: 0 !important;
+      background: #F7F4EF !important;
+    }
+    html:not(.embedded) #app-frame {
+      max-width: none !important;
+      max-height: none !important;
+      width: 100% !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+    html:not(.embedded) #app-frame > div:first-child {
+      display: none !important;
+    }
+  }
+  @media (min-width: 600px) and (pointer: fine) {
+    html:not(.embedded) #app-frame {
+      max-width: 430px !important;
+      height: min(92vh, 880px) !important;
+      max-height: none !important;
+    }
+  }
+</style>
+</head>
+<body class="bg-[#E5DFD5] min-h-screen flex items-center justify-center p-2 sm:p-6 font-sans text-charcoal selection:bg-amberGold/30">
+  <script>
+    if (window.self !== window.top) {
+      document.documentElement.classList.add('embedded');
+      document.body.classList.add('embedded');
+    }
+  </script>
+
+  <!-- 모바일 디바이스 프레임 (390x844px 비율, 반응형 대응) -->
+  <div id="app-frame" class="relative w-full max-w-[390px] h-[844px] max-h-[95vh] bg-cream rounded-[46px] shadow-[0_28px_70px_rgba(45,41,38,0.22)] border-[8px] border-[#2D2926] overflow-hidden flex flex-col justify-between">
+
+    <!-- 상단 노치 & 상태바 -->
+    <div class="relative z-30 pt-3 pb-1 px-7 flex items-center justify-between text-[11px] font-semibold text-charcoal/80 select-none bg-cream/90 backdrop-blur-md">
+      <span id="status-clock">19:24</span>
+      <div class="w-24 h-5 bg-[#2D2926] rounded-full mx-auto"></div>
+      <div class="flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3C7.46 3 3.34 4.78.29 7.67c-.18.18-.29.43-.29.71 0 .28.11.53.29.71l11 11c.19.19.44.29.71.29.27 0 .52-.1.71-.29l11-11c.18-.18.29-.43.29-.71 0-.28-.11-.53-.29-.71C20.66 4.78 16.54 3 12 3z"/></svg>
+        <div class="w-5 h-2.5 border border-charcoal/70 rounded-[3px] p-[1px] flex items-center">
+          <div class="w-full h-full bg-charcoal rounded-[1px]"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 앱 상단 헤더 -->
+    <header class="relative z-20 px-6 pt-2 pb-3 flex items-center justify-between bg-cream/90 backdrop-blur-md">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-display font-bold tracking-[0.14em] text-[15px] text-charcoal">WAVE LOUNGE</span>
+          <span id="bt-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-sand text-charcoal/80 transition-colors">
+            <span id="bt-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span id="bt-text">연결됨</span>
+          </span>
+        </div>
+        <p class="text-[11px] text-taupe mt-0.5">공간 절약형 1인 라운지 마사지체어</p>
+      </div>
+
+      <!-- 메인 전원 버튼 -->
+      <button id="power-btn" onclick="togglePower()" aria-label="전원 버튼"
+        class="w-11 h-11 rounded-full bg-charcoal text-cream shadow-md flex items-center justify-center transition-all duration-300 active:scale-90 hover:bg-charcoal/90">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5.636 5.636a9 9 0 1012.728 0M12 3v9" />
+        </svg>
+      </button>
+    </header>
+
+    <!-- 중앙 실시간 비주얼 프리뷰 카드 (고정 상단 영역) -->
+    <section class="px-5 pb-2 z-10">
+      <div id="preview-card" class="relative w-full h-[215px] rounded-[28px] bg-gradient-to-b from-[#EFECE6] to-[#E3DACB] border border-white/70 shadow-inner overflow-hidden transition-all duration-500">
+        
+        <!-- 실시간 무드 조명 글로우 배경 -->
+        <div id="ambient-glow-bg" class="absolute inset-0 pointer-events-none transition-all duration-500"
+             style="background: radial-gradient(circle at 60% 58%, rgba(230, 161, 92, 0.38) 0%, rgba(230, 161, 92, 0.05) 55%, transparent 75%);">
+        </div>
+        <div id="wave-chair-stage" class="absolute inset-0 flex items-center justify-center pointer-events-none select-none z-[2] pt-3" style="--led-color:#FFB85C;--led-rgb:255,184,92;--led-opacity:0.9;--led-blur:14px;--chair-tilt:0deg;--chair-shift-x:0px;--chair-shift-y:0px;--footrest-angle:0deg;--footrest-extend:0px;">
+          <svg id="wave-chair-svg" viewBox="0 0 360 280" class="w-[275px] h-[200px] overflow-visible" style="filter: drop-shadow(0 16px 24px rgba(58, 49, 39, 0.22));">
+          <defs>
+            <!-- Cream Matte Outer Shell Gradients -->
+            <linearGradient id="shellCreamMain" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#F6EFE4" />
+              <stop offset="45%" stop-color="#E6DDD0" />
+              <stop offset="85%" stop-color="#CFC3B2" />
+              <stop offset="100%" stop-color="#B5A794" />
+            </linearGradient>
+
+            <linearGradient id="shellHighlightRim" x1="0%" y1="0%" x2="80%" y2="100%">
+              <stop offset="0%" stop-color="#FFFDF9" stop-opacity="0.9" />
+              <stop offset="50%" stop-color="#EFE7DA" stop-opacity="0.4" />
+              <stop offset="100%" stop-color="#A89A87" stop-opacity="0.2" />
+            </linearGradient>
+
+            <!-- Recessed Side Panel Leather/Suede Texture -->
+            <linearGradient id="sideRecessPanel" x1="15%" y1="10%" x2="90%" y2="95%">
+              <stop offset="0%" stop-color="#C8B9A6" />
+              <stop offset="50%" stop-color="#DDD2C2" />
+              <stop offset="100%" stop-color="#B2A38E" />
+            </linearGradient>
+
+            <!-- Dynamic LED Ambient Wash inside the recessed side panel -->
+            <radialGradient id="sidePanelAmbientWash" cx="25%" cy="45%" r="75%">
+              <stop offset="0%" stop-color="var(--led-color)" stop-opacity="0.72" />
+              <stop offset="45%" stop-color="var(--led-color)" stop-opacity="0.25" />
+              <stop offset="100%" stop-color="var(--led-color)" stop-opacity="0" />
+            </radialGradient>
+
+            <!-- Inner Quilted Leather Seat & Backrest -->
+            <linearGradient id="innerLeatherGrad" x1="0%" y1="0%" x2="100%" y2="40%">
+              <stop offset="0%" stop-color="#EFE7DC" />
+              <stop offset="60%" stop-color="#DFD4C5" />
+              <stop offset="100%" stop-color="#C7B9A6" />
+            </linearGradient>
+
+            <!-- Heat Therapy Warmth Gradient -->
+            <radialGradient id="heatBackGrad" cx="50%" cy="55%" r="55%">
+              <stop offset="0%" stop-color="#FF6B3D" stop-opacity="0.7" />
+              <stop offset="65%" stop-color="#FF8C42" stop-opacity="0.25" />
+              <stop offset="100%" stop-color="#FF8C42" stop-opacity="0" />
+            </radialGradient>
+
+            <!-- Armrest Control Touch Strip Metallic Finish -->
+            <linearGradient id="armTouchBezel" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#8F8477" />
+              <stop offset="50%" stop-color="#6E6459" />
+              <stop offset="100%" stop-color="#544C43" />
+            </linearGradient>
+
+            <!-- Base Pedestal Shadowed Finish -->
+            <linearGradient id="basePedestalGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#C9BCAE" />
+              <stop offset="60%" stop-color="#AEA090" />
+              <stop offset="100%" stop-color="#8A7D6E" />
+            </linearGradient>
+
+            <!-- Soft Drop Shadow for Depth -->
+            <filter id="softPartShadow" x="-15%" y="-15%" width="130%" height="130%">
+              <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#1A1510" flood-opacity="0.35" />
+            </filter>
+          </defs>
+
+          <!-- 1. Stationary Floor Base Pedestal -->
+          <g id="chairBase">
+            <!-- Power Cord subtle detail on floor -->
+            <path d="M 38 242 Q 72 243, 98 238" fill="none" stroke="#2B2622" stroke-width="2.2" stroke-linecap="round" />
+            <!-- Main Base Housing -->
+            <path d="M 96 205 L 195 205 L 208 239 L 92 239 C 89 239, 88 235, 90 231 Z" fill="url(#basePedestalGrad)" filter="url(#softPartShadow)" />
+            <path d="M 92 236 L 208 236 L 209 241 L 91 241 Z" fill="#63584D" />
+          </g>
+
+          <!-- 2. Articulated Reclining Chair Body (Backrest + Seat + Side Curve + Armrest) -->
+          <g class="chair-upper-body wave-chair-upper-body" style="transform-origin:158px 195px;transform:translate(var(--chair-shift-x),var(--chair-shift-y)) rotate(var(--chair-tilt));transition:transform 1.15s cubic-bezier(0.22,1,0.36,1);">
+            
+            <!-- Far-side Headrest & Shoulder Cushion Depth -->
+            <path d="M 110 42 C 125 38, 146 46, 156 66 L 175 135 L 125 140 Z" fill="#C6B8A5" />
+
+            <!-- Inner Quilted Backrest & Seat Cushion -->
+            <path d="M 108 55 C 122 55, 136 72, 145 108 C 154 144, 158 166, 178 172 C 198 178, 222 178, 234 185 L 224 205 L 144 202 L 106 115 Z" fill="url(#innerLeatherGrad)" />
+
+            <!-- Heat Therapy Glow Overlay on Backrest & Lumbar -->
+            <path class="heat-glow-layer wave-heat-glow-layer" style="opacity:0;transition:opacity 0.65s ease;" d="M 112 68 C 125 70, 138 92, 146 125 C 154 155, 165 170, 198 176 L 192 195 L 142 190 L 108 115 Z" fill="url(#heatBackGrad)" />
+
+            <!-- Ergonomic Leather Cushion Seams -->
+            <path d="M 122 86 Q 134 86, 142 82" fill="none" stroke="#B6A794" stroke-width="1.3" stroke-linecap="round" />
+            <path d="M 128 114 Q 141 114, 150 110" fill="none" stroke="#B6A794" stroke-width="1.3" stroke-linecap="round" />
+            <path d="M 135 142 Q 148 142, 158 138" fill="none" stroke="#B6A794" stroke-width="1.3" stroke-linecap="round" />
+
+            <!-- Plump Sculpted Headrest Pillow -->
+            <path d="M 103 49 C 118 47, 134 52, 139 66 C 142 75, 136 82, 123 82 C 110 82, 100 73, 99 61 C 98 54, 100 50, 103 49 Z" fill="url(#shellCreamMain)" filter="url(#softPartShadow)" />
+            <path d="M 104 51 C 117 49, 131 54, 136 65" fill="none" stroke="#FFFDF9" stroke-width="1.2" stroke-opacity="0.7" stroke-linecap="round" />
+
+            <!-- Side Mini Tray / Table Attachment (as seen in reference photo) -->
+            <path d="M 176 122 L 222 124 C 228 124, 231 128, 229 131 C 227 134, 218 135, 208 135 L 172 133 Z" fill="#DED3C3" />
+            <!-- Remote Controller Resting on Mini Tray -->
+            <rect x="186" y="119" width="24" height="4" rx="2" transform="rotate(3 186 119)" fill="#3E3934" />
+
+            <!-- 3. Articulated Footrest & Calf Massager Unit -->
+            <g class="chair-footrest-group wave-chair-footrest-group" style="transform-origin:214px 186px;transform:rotate(var(--footrest-angle)) translateX(var(--footrest-extend));transition:transform 1.15s cubic-bezier(0.22,1,0.36,1);">
+              <!-- Calf & Foot Shell -->
+              <path d="M 222 175 C 242 175, 255 186, 258 205 C 261 223, 256 239, 240 242 L 214 242 C 206 242, 203 234, 206 222 L 214 185 C 216 178, 219 175, 222 175 Z" fill="url(#shellCreamMain)" filter="url(#softPartShadow)" />
+              <!-- Inner Calf Cushion -->
+              <path d="M 224 178 C 239 178, 249 188, 251 204 C 253 218, 248 231, 237 234 L 222 234 Z" fill="url(#innerLeatherGrad)" />
+              <!-- Cushion Divider -->
+              <path d="M 223 207 Q 238 208, 250 205" fill="none" stroke="#B6A794" stroke-width="1.3" />
+              <!-- Rim Highlight -->
+              <path d="M 223 176 C 241 176, 253 187, 256 205" fill="none" stroke="#FFFDF9" stroke-width="1.2" stroke-opacity="0.65" />
+            </g>
+
+            <!-- 4. Iconic Sculpted Outer Cocoon Shell & Armrest -->
+            <path d="M 94 34 
+                     C 112 31, 132 52, 142 92 
+                     C 146 108, 152 115, 168 116 
+                     C 198 118, 224 134, 236 168 
+                     C 244 192, 244 222, 235 238 
+                     C 231 244, 222 246, 208 245 
+                     L 124 234 
+                     C 104 231, 92 214, 86 184 
+                     C 76 134, 72 78, 82 48 
+                     C 85 39, 89 35, 94 34 Z" 
+                  fill="url(#shellCreamMain)" filter="url(#softPartShadow)" />
+
+            <!-- Outer Shell Specular Rim Highlight -->
+            <path d="M 94 35 
+                     C 112 32, 131 53, 141 92 
+                     C 145 108, 152 116, 168 117 
+                     C 198 119, 223 135, 235 168" 
+                  fill="none" stroke="url(#shellHighlightRim)" stroke-width="2.2" stroke-linecap="round" />
+
+            <!-- 5. Recessed Sculpted Side Cavity & Ambient LED Curve -->
+            <path d="M 134 132 
+                     C 156 126, 188 136, 206 164 
+                     C 218 183, 221 208, 214 225 
+                     C 211 232, 203 234, 192 232 
+                     L 132 220 
+                     C 116 216, 108 198, 109 172 
+                     C 110 148, 119 136, 134 132 Z" 
+                  fill="url(#sideRecessPanel)" />
+
+            <!-- Dynamic LED Ambient Wash inside the Recessed Cavity -->
+            <path class="led-inner-wash" fill="url(#sidePanelAmbientWash)"
+                  d="M 134 132 
+                     C 156 126, 188 136, 206 164 
+                     C 218 183, 221 208, 214 225 
+                     C 211 232, 203 234, 192 232 
+                     L 132 220 
+                     C 116 216, 108 198, 109 172 
+                     C 110 148, 119 136, 134 132 Z" />
+
+            <!-- Signature Curved LED Light Strip (Exact C-Curve from Reference Image) -->
+            <path class="led-strip-glow wave-led-strip-glow" style="stroke:var(--led-color);opacity:var(--led-opacity);filter:drop-shadow(0 0 var(--led-blur) rgba(var(--led-rgb),0.95)) drop-shadow(0 0 4px #ffffff);transition:stroke 0.45s ease,opacity 0.35s ease,filter 0.35s ease;"
+                  d="M 134 133 
+                     C 117 138, 109 154, 110 177 
+                     C 111 201, 121 217, 138 221 
+                     L 198 232" 
+                  fill="none" stroke-width="3.4" stroke-linecap="round" />
+
+            <!-- 6. Armrest Integrated Touch Control Panel (matching photo) -->
+            <g transform="translate(174, 124) rotate(24)">
+              <rect x="0" y="0" width="44" height="11" rx="5.5" fill="url(#armTouchBezel)" stroke="#A39686" stroke-width="0.6" />
+              <!-- Micro Backlit Touch Icons -->
+              <circle cx="9" cy="5.5" r="1.4" fill="#FFFDF9" opacity="0.9" />
+              <circle cx="18" cy="5.5" r="1.3" fill="#FFFDF9" opacity="0.7" />
+              <circle cx="27" cy="5.5" r="1.3" fill="#FFFDF9" opacity="0.7" />
+              <circle cx="36" cy="5.5" r="1.3" fill="var(--led-color)" />
+            </g>
+
+          </g>
+        </svg>
+        </div>
+
+        <!-- 좌측 상단 현재 시나리오 & 각도 배지 -->
+        <div class="absolute top-3.5 left-4 z-10 flex flex-col gap-1">
+          <span id="preview-mode-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cream/85 backdrop-blur-sm text-[11px] font-semibold text-charcoal shadow-sm">
+            <span class="w-2 h-2 rounded-full bg-amberGold"></span>
+            <span id="preview-mode-title">소파 모드 (기본 115°)</span>
+          </span>
+          <div class="flex items-center gap-1.5 pl-1 text-[10px] text-taupe font-medium">
+            <span id="preview-heat-tag">온열 OFF</span>
+            <span>•</span>
+            <span id="preview-massage-tag">마사지 대기</span>
+          </div>
+        </div>
+
+        <!-- 우측 상단 남은 시간 타이머 -->
+        <div id="timer-pill" class="absolute top-3.5 right-4 z-10 px-2.5 py-1 rounded-full bg-charcoal/85 text-cream text-[11px] font-display font-medium tracking-wide flex items-center gap-1">
+          <svg class="w-3 h-3 text-amberGold" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+          </svg>
+          <span id="timer-display">15:00</span>
+        </div>
+
+        <!-- 인터랙티브 웨이브 라운지 마사지체어 SVG 일러스트 (고정밀 3/4 측면 프로파일) -->
+        <svg id="chair-svg" viewBox="0 0 380 230" class="w-full h-full pt-4 select-none">
+          <defs>
+            <!-- 아치 조명 발광 필터 -->
+            <filter id="ledGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="5.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+            <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#5E5243" flood-opacity="0.16" />
+            </filter>
+            <!-- 크림 아이보리 쉘 입체 그라데이션 -->
+            <linearGradient id="shellCream" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FBF8F3" />
+              <stop offset="55%" stop-color="#EFE7DA" />
+              <stop offset="100%" stop-color="#DDD2C0" />
+            </linearGradient>
+            <!-- 패브릭 쿠션 입체 그라데이션 -->
+            <linearGradient id="cushionGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#F6EFE5" />
+              <stop offset="60%" stop-color="#E8DEC9" />
+              <stop offset="100%" stop-color="#D5C8B3" />
+            </linearGradient>
+            <!-- 측면 팔걸이 외곽 그라데이션 -->
+            <linearGradient id="armOuterGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#F8F3EB" />
+              <stop offset="65%" stop-color="#EAE0D0" />
+              <stop offset="100%" stop-color="#D7CBB8" />
+            </linearGradient>
+            <!-- 온열 히팅 그라데이션 -->
+            <radialGradient id="heatGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#FF6B4A" stop-opacity="0.7" />
+              <stop offset="60%" stop-color="#FF9A5A" stop-opacity="0.28" />
+              <stop offset="100%" stop-color="#FF9A5A" stop-opacity="0" />
+            </radialGradient>
+            <!-- 무드등 구형 그라데이션 -->
+            <radialGradient id="orbLightGrad" cx="38%" cy="32%" r="65%">
+              <stop offset="0%" stop-color="#FFFFFF" />
+              <stop id="orb-mid-stop" offset="55%" stop-color="#F8D29C" />
+              <stop id="orb-edge-stop" offset="100%" stop-color="#E6A15C" />
+            </radialGradient>
+          </defs>
+
+          <!-- 바닥 은은한 그림자 -->
+          <ellipse cx="195" cy="206" rx="126" ry="11" fill="#B8AC99" opacity="0.34" />
+
+          <!-- 컴팩트 & 플로팅 베이스 -->
+          <path d="M 108 194 L 266 194 C 272 194 274 202 264 203 L 112 203 C 102 203 102 194 108 194 Z" fill="#D5C9B6" />
+          <path id="base-led-strip" d="M 108 195 L 265 195" stroke="#E6A15C" stroke-width="3.2" stroke-linecap="round" filter="url(#ledGlow)" opacity="0.9" />
+
+          <!-- 의자 메인 바디 그룹 (각도 변화에 따라 자연스럽게 틸팅/슬라이딩) -->
+          <g id="chair-body-group" style="transform-origin: 205px 168px;">
+
+            <!-- 1. 원거리(왼쪽) 팔걸이 코쿤 쉘 & 후면 코쿤 곡선 -->
+            <path d="M 142 122 C 138 98 158 84 186 88 C 204 52 232 24 268 25 C 304 26 322 68 310 124 C 300 166 274 191 228 194 L 106 194 C 82 194 74 166 90 132 C 104 104 128 96 154 104 Z"
+                  fill="url(#shellCream)" stroke="#D6C9B6" stroke-width="1" filter="url(#softShadow)" />
+
+            <!-- 2. 등받이 그룹 (리클라이닝 각도에 따라 뒤로 눕혀짐) -->
+            <g id="chair-backrest-group" style="transform-origin: 215px 146px;">
+              <!-- S자 인체공학 등받이 패브릭 쿠션 -->
+              <path d="M 205 64 C 208 42 234 32 266 36 C 284 38 290 66 280 108 C 273 136 258 148 232 150 L 188 146 C 194 120 202 90 205 64 Z"
+                    fill="url(#cushionGrad)" stroke="#D4C7B4" stroke-width="1" />
+              <!-- 등받이 중앙 퀼팅 재봉선 -->
+              <path d="M 244 68 C 238 96 232 122 224 146" fill="none" stroke="#CEC0AC" stroke-width="1.1" stroke-linecap="round" />
+              <path d="M 198 104 C 226 108 254 108 278 104" fill="none" stroke="#CEC0AC" stroke-width="1.1" stroke-linecap="round" />
+
+              <!-- 도톰한 헤드레스트 베개 쿠션 -->
+              <rect x="220" y="34" width="58" height="28" rx="12" transform="rotate(14 249 48)"
+                    fill="url(#shellCream)" stroke="#CFC2AE" stroke-width="1.1" filter="url(#softShadow)" />
+              <path d="M 224 46 C 242 52 260 56 274 56" fill="none" stroke="#D5C8B5" stroke-width="0.9" opacity="0.8" />
+
+              <!-- 스마트 휴식 모듈: 사이드 트레이 & 구형 무드등 -->
+              <g id="side-tray-group">
+                <!-- 트레이 원형 상판 -->
+                <ellipse cx="282" cy="84" rx="22" ry="5.5" fill="#EDE4D5" stroke="#CFC3B0" stroke-width="0.9" />
+                <path d="M 260 84 L 260 88 C 260 91 304 91 304 88 L 304 84" fill="#D8CCBA" />
+                <!-- 트레이 위 작은 컵/소품 -->
+                <rect x="267" y="77" width="5" height="6" rx="1.5" fill="#F9F6F0" stroke="#D6C9B6" stroke-width="0.6" />
+                <!-- 구형 무드등 본체 -->
+                <circle id="tray-orb-glow" cx="285" cy="73" r="13" fill="#E6A15C" opacity="0.35" filter="url(#ledGlow)" />
+                <circle id="tray-orb" cx="285" cy="73" r="9.5" fill="url(#orbLightGrad)" />
+                <path d="M 278 81 C 282 83 288 83 292 81" fill="none" stroke="#D29B5A" stroke-width="1.8" stroke-linecap="round" />
+              </g>
+
+              <!-- 온열 시각화 히팅 오버레이 -->
+              <ellipse id="heat-overlay" cx="238" cy="108" rx="34" ry="44" transform="rotate(16 238 108)" fill="url(#heatGrad)" opacity="0" class="transition-opacity duration-500" />
+
+              <!-- S자 곡선 인체공학 마사지 롤러 인디케이터 (목/등/허리/엉덩이) -->
+              <g id="s-curve-rollers">
+                <path d="M 244 64 C 236 86 244 106 230 126 C 222 138 210 146 196 150"
+                      fill="none" stroke="#E6A15C" stroke-width="2" stroke-dasharray="3 3" opacity="0.55" />
+                <circle id="roller-neck" cx="244" cy="64" r="4.8" fill="#E6A15C" opacity="0.3" />
+                <circle id="roller-back" cx="240" cy="88" r="5.2" fill="#E6A15C" opacity="0.3" />
+                <circle id="roller-waist" cx="234" cy="114" r="5.5" fill="#E6A15C" opacity="0.3" />
+                <circle id="roller-hip" cx="212" cy="142" r="5" fill="#E6A15C" opacity="0.3" />
+              </g>
+            </g>
+
+            <!-- 3. 시트 및 다리 받침대 그룹 (2x2 입체 퀼팅 쿠션) -->
+            <g id="chair-legrest-group" style="transform-origin: 185px 146px;">
+              <!-- 푹신한 시트·레그레스트 볼륨 본체 -->
+              <path d="M 192 142 C 166 132 134 128 112 136 C 90 144 76 164 78 182 C 80 192 94 195 118 194 L 182 192 C 194 176 202 158 192 142 Z"
+                    fill="url(#cushionGrad)" stroke="#CFC2AE" stroke-width="1.1" />
+              <!-- 2x2 패브릭 퀼팅 볼륨 라인 -->
+              <path d="M 152 132 C 136 146 124 168 122 193" fill="none" stroke="#C8BAA5" stroke-width="1.2" stroke-linecap="round" />
+              <path d="M 88 152 C 118 154 152 162 184 174" fill="none" stroke="#C8BAA5" stroke-width="1.2" stroke-linecap="round" />
+            </g>
+
+            <!-- 4. 근거리(오른쪽) 시그니처 '웨이브 아치 프레임' (오픈 루프 & 내부 아치 LED 조명) -->
+            <g id="front-wave-arch">
+              <!-- 외곽 웨이브 아치 쉘 (가운데 오픈 컷아웃 포함, fill-rule="evenodd") -->
+              <path fill-rule="evenodd"
+                    d="M 126 116
+                       C 146 92 186 96 226 98
+                       C 256 100 278 116 282 144
+                       C 286 172 264 194 224 195
+                       L 146 195
+                       C 132 195 128 184 140 174
+                       C 156 160 156 134 126 116 Z
+                       M 178 134
+                       C 182 154 174 174 162 184
+                       L 222 184
+                       C 252 184 268 168 265 144
+                       C 262 124 244 114 218 114
+                       C 192 114 175 120 178 134 Z"
+                    fill="url(#armOuterGrad)" stroke="#CFC2AE" stroke-width="1.1" filter="url(#softShadow)" />
+
+              <!-- 아치 컷아웃 안쪽 면 입체 베벨 림 -->
+              <path d="M 178 134 C 182 154 174 174 162 184 L 222 184 C 252 184 268 168 265 144 C 262 124 244 114 218 114 C 192 114 175 120 178 134 Z"
+                    fill="none" stroke="#DFD4C3" stroke-width="2.5" />
+
+              <!-- 시그니처 웨이브 아치 내부 LED 스트립 조명 -->
+              <path id="arch-led-strip"
+                    d="M 164 183 L 222 183 C 251 183 267 167 264 144 C 261 125 244 115 218 115 C 194 115 178 121 179 134"
+                    fill="none" stroke="#E6A15C" stroke-width="3.8" stroke-linecap="round" filter="url(#ledGlow)" opacity="0.95" />
+
+              <!-- 팔걸이 측면 내장 터치 컨트롤 패널 (제품 사진 디테일) -->
+              <g transform="translate(184, 102) rotate(-14)">
+                <rect x="0" y="0" width="44" height="10" rx="5" fill="#B5AA9A" stroke="#9E9383" stroke-width="0.6" />
+                <circle cx="9" cy="5" r="1.3" fill="#F7F4EF" />
+                <circle cx="17" cy="5" r="1.3" fill="#F7F4EF" />
+                <circle cx="25" cy="5" r="1.3" fill="#F7F4EF" />
+                <circle cx="33" cy="5" r="1.3" fill="#F7F4EF" />
+              </g>
+            </g>
+
+          </g>
+
+          <!-- AI 자세 스캔 오버레이 (AI 스캔 시 활성화) -->
+          <g id="ai-scan-overlay" class="hidden">
+            <rect x="75" y="22" width="242" height="186" rx="18" fill="rgba(230, 161, 92, 0.06)" stroke="#E6A15C" stroke-width="1.5" stroke-dasharray="6 4" />
+            <text x="196" y="42" text-anchor="middle" fill="#C97F36" font-size="10" font-weight="700">AI 체형 및 척추 곡선 스캔 중...</text>
+          </g>
+        </svg>
+
+        <!-- AI 스캔 움직이는 레이저 바 -->
+        <div id="ai-scan-bar" class="hidden ai-scan-line absolute left-10 right-10 h-0.5 bg-gradient-to-r from-transparent via-amberGold to-transparent shadow-[0_0_12px_#E6A15C]"></div>
+
+        <!-- 전원 OFF 상태 딤 오버레이 -->
+        <div id="power-off-overlay" class="hidden absolute inset-0 bg-charcoal/75 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center text-cream transition-opacity">
+          <p class="text-sm font-medium tracking-wide">전원이 꺼져 있습니다</p>
+          <button onclick="togglePower()" class="mt-2.5 px-4 py-1.5 rounded-full bg-amberGold text-charcoal text-xs font-semibold shadow hover:bg-amberGold/90 transition">
+            전원 켜기
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 메인 스크롤 컨텐츠 영역 (탭별 전환) -->
+    <main id="main-content" class="flex-1 overflow-y-auto no-scrollbar px-5 pt-2 pb-24 space-y-4">
+
+      <!-- ================= TAB 1: 홈 / 컨트롤 ================= -->
+      <div id="tab-home" class="tab-pane space-y-4">
+        
+        <!-- 1. 3단계 리클라이닝 각도 조절 (사용 시나리오) -->
+        <div class="bg-white/75 backdrop-blur-sm rounded-[24px] p-4 border border-white shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-[13px] font-bold text-charcoal">3단계 리클라이닝 시나리오</h2>
+              <p class="text-[11px] text-taupe">공간 절약형 슬라이딩 각도 조절</p>
+            </div>
+            <span id="angle-degree-label" class="text-xs font-display font-bold text-amberDeep bg-sand/70 px-2.5 py-1 rounded-full">115°</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <!-- 1단계: 소파 모드 -->
+            <button onclick="setReclineMode('sofa')" id="btn-mode-sofa"
+              class="recline-btn group flex flex-col items-center p-2.5 rounded-2xl border-2 border-charcoal bg-charcoal text-cream transition-all text-center">
+              <svg class="w-6 h-6 mb-1.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 19v-5a2 2 0 012-2h8a2 2 0 012 2v5M5 12V9a3 3 0 013-3h8a3 3 0 013 3v3M4 19h16"/>
+              </svg>
+              <span class="text-[12px] font-bold">소파 모드</span>
+              <span class="text-[9.5px] opacity-75 mt-0.5">휴식·독서·작업</span>
+            </button>
+
+            <!-- 2단계: 마사지 모드 -->
+            <button onclick="setReclineMode('massage')" id="btn-mode-massage"
+              class="recline-btn group flex flex-col items-center p-2.5 rounded-2xl border border-sandDark bg-cream/80 text-charcoal hover:bg-sand/50 transition-all text-center">
+              <svg class="w-6 h-6 mb-1.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 17h4l3-7 5-3M4 20h16"/>
+              </svg>
+              <span class="text-[12px] font-bold">마사지 모드</span>
+              <span class="text-[9.5px] text-taupe mt-0.5">집중 S자 케어</span>
+            </button>
+
+            <!-- 3단계: 릴렉스 모드 -->
+            <button onclick="setReclineMode('relax')" id="btn-mode-relax"
+              class="recline-btn group flex flex-col items-center p-2.5 rounded-2xl border border-sandDark bg-cream/80 text-charcoal hover:bg-sand/50 transition-all text-center">
+              <svg class="w-6 h-6 mb-1.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16h6l4-3 7-1M3 19h18"/>
+              </svg>
+              <span class="text-[12px] font-bold">릴렉스 모드</span>
+              <span class="text-[9.5px] text-taupe mt-0.5">최대 150° 수면</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. 온열 기능 (3단계 컨트롤) -->
+        <div class="bg-white/75 backdrop-blur-sm rounded-[24px] p-4 border border-white shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-amberGold/20 text-amberDeep flex items-center justify-center">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 14c0-2 2-3 2-5s-2-3-2-5M12 14c0-2 2-3 2-5s-2-3-2-5M16 14c0-2 2-3 2-5s-2-3-2-5M5 19h14"/>
+                </svg>
+              </div>
+              <div>
+                <h3 class="text-[13px] font-bold text-charcoal">스마트 온열 테라피</h3>
+                <p id="heat-desc" class="text-[11px] text-taupe">현재 꺼짐 (피로 완화 히팅)</p>
+              </div>
+            </div>
+            <span id="heat-temp-badge" class="text-xs font-display font-bold px-2.5 py-1 rounded-full bg-sand text-taupe">OFF</span>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1.5 bg-cream p-1.5 rounded-2xl border border-sand">
+            <button onclick="setHeatLevel(0)" id="heat-btn-0" class="heat-btn py-2 rounded-xl text-xs font-bold bg-charcoal text-cream transition">OFF</button>
+            <button onclick="setHeatLevel(1)" id="heat-btn-1" class="heat-btn py-2 rounded-xl text-xs font-medium text-charcoal hover:bg-sand/60 transition">1단계<span class="block text-[9px] opacity-75">38°C</span></button>
+            <button onclick="setHeatLevel(2)" id="heat-btn-2" class="heat-btn py-2 rounded-xl text-xs font-medium text-charcoal hover:bg-sand/60 transition">2단계<span class="block text-[9px] opacity-75">42°C</span></button>
+            <button onclick="setHeatLevel(3)" id="heat-btn-3" class="heat-btn py-2 rounded-xl text-xs font-medium text-charcoal hover:bg-sand/60 transition">3단계<span class="block text-[9px] opacity-75">45°C</span></button>
+          </div>
+        </div>
+
+        <!-- 3. 퀵 무드 조명 & 사운드 미니 카드 -->
+        <div class="grid grid-cols-2 gap-3">
+          <!-- 조명 퀵 토글 -->
+          <div onclick="switchTab('ambience')" class="cursor-pointer bg-white/75 backdrop-blur-sm rounded-[22px] p-3.5 border border-white shadow-sm hover:border-amberGold transition">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-semibold text-taupe">아치 무드등</span>
+              <span id="quick-light-dot" class="w-4 h-4 rounded-full border border-white shadow-sm" style="background-color: #E6A15C;"></span>
+            </div>
+            <p id="quick-light-name" class="text-[13px] font-bold text-charcoal">웜 앰버 골드</p>
+            <p id="quick-light-bright" class="text-[11px] text-taupe mt-0.5">밝기 85%</p>
+          </div>
+
+          <!-- 스피커 퀵 토글 -->
+          <div onclick="toggleAudioPlay()" class="cursor-pointer bg-white/75 backdrop-blur-sm rounded-[22px] p-3.5 border border-white shadow-sm hover:border-amberGold transition">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-semibold text-taupe">BT 스피커</span>
+              <span id="quick-audio-icon" class="w-6 h-6 rounded-full bg-sand flex items-center justify-center text-charcoal">
+                <svg class="w-3 h-3 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              </span>
+            </div>
+            <p id="quick-track-name" class="text-[13px] font-bold text-charcoal truncate">잔잔한 파도 소리</p>
+            <p id="quick-audio-status" class="text-[11px] text-taupe mt-0.5">터치하여 재생</p>
+          </div>
+        </div>
+
+        <!-- 4. AI 빠른 추천 배너 -->
+        <div onclick="switchTab('ai')" class="cursor-pointer bg-gradient-to-r from-[#2D2926] to-[#433C36] text-cream rounded-[24px] p-4 shadow-md flex items-center justify-between">
+          <div>
+            <div class="inline-flex items-center gap-1 text-[10px] font-semibold text-amberGold uppercase tracking-wider mb-1">
+              <span>✦ AI SMART CARE</span>
+            </div>
+            <p class="text-[13px] font-bold">실시간 체형 분석 & 맞춤 코스</p>
+            <p class="text-[11px] text-cream/70 mt-0.5">피로 부위를 스캔해 최적의 각도와 마사지를 제안합니다</p>
+          </div>
+          <div class="w-9 h-9 rounded-full bg-amberGold/20 text-amberGold flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+            </svg>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ================= TAB 2: 인체공학 마사지 ================= -->
+      <div id="tab-massage" class="tab-pane hidden space-y-4">
+        
+        <!-- 마사지 작동 메인 스위치 & 타이머 -->
+        <div class="bg-white/80 rounded-[24px] p-4 border border-white shadow-sm flex items-center justify-between">
+          <div>
+            <h2 class="text-[14px] font-bold text-charcoal">S자 인체공학 마사지</h2>
+            <p class="text-[11px] text-taupe">목·어깨부터 엉덩이까지 밀착 롤링 케어</p>
+          </div>
+          <button id="massage-start-btn" onclick="toggleMassageActive()"
+            class="px-4 py-2 rounded-full bg-charcoal text-cream text-xs font-bold shadow transition active:scale-95">
+            마사지 시작
+          </button>
+        </div>
+
+        <!-- 부위 선택 (전체 및 개별 토글) -->
+        <div class="bg-white/80 rounded-[24px] p-4 border border-white shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[13px] font-bold text-charcoal">집중 케어 부위 선택</span>
+            <button onclick="selectAllZones()" class="text-[11px] font-semibold text-amberDeep hover:underline">전체 선택</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="toggleZone('neck')" id="zone-btn-neck" class="zone-btn flex items-center justify-between p-3 rounded-2xl border-2 border-charcoal bg-sand/60 text-charcoal font-bold text-xs transition">
+              <span>목 · 어깨</span>
+              <span class="zone-dot w-2.5 h-2.5 rounded-full bg-amberGold"></span>
+            </button>
+            <button onclick="toggleZone('back')" id="zone-btn-back" class="zone-btn flex items-center justify-between p-3 rounded-2xl border-2 border-charcoal bg-sand/60 text-charcoal font-bold text-xs transition">
+              <span>등 상부</span>
+              <span class="zone-dot w-2.5 h-2.5 rounded-full bg-amberGold"></span>
+            </button>
+            <button onclick="toggleZone('waist')" id="zone-btn-waist" class="zone-btn flex items-center justify-between p-3 rounded-2xl border-2 border-charcoal bg-sand/60 text-charcoal font-bold text-xs transition">
+              <span>허리 집중</span>
+              <span class="zone-dot w-2.5 h-2.5 rounded-full bg-amberGold"></span>
+            </button>
+            <button onclick="toggleZone('hip')" id="zone-btn-hip" class="zone-btn flex items-center justify-between p-3 rounded-2xl border-2 border-charcoal bg-sand/60 text-charcoal font-bold text-xs transition">
+              <span>엉덩이 · 골반</span>
+              <span class="zone-dot w-2.5 h-2.5 rounded-full bg-amberGold"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 마사지 기법 선택 -->
+        <div class="bg-white/80 rounded-[24px] p-4 border border-white shadow-sm">
+          <span class="block text-[13px] font-bold text-charcoal mb-3">마사지 기법</span>
+          <div class="grid grid-cols-4 gap-2">
+            <button onclick="setTechnique('주무름')" id="tech-주무름" class="tech-btn py-2.5 rounded-2xl bg-charcoal text-cream text-xs font-bold transition">주무름</button>
+            <button onclick="setTechnique('두드림')" id="tech-두드림" class="tech-btn py-2.5 rounded-2xl bg-cream border border-sandDark text-charcoal text-xs font-medium transition">두드림</button>
+            <button onclick="setTechnique('지압')" id="tech-지압" class="tech-btn py-2.5 rounded-2xl bg-cream border border-sandDark text-charcoal text-xs font-medium transition">지압</button>
+            <button onclick="setTechnique('웨이브')" id="tech-웨이브" class="tech-btn py-2.5 rounded-2xl bg-cream border border-sandDark text-charcoal text-xs font-medium transition">웨이브</button>
+          </div>
+        </div>
+
+        <!-- 강도 (1~5단계) 및 타이머 설정 -->
+        <div class="bg-white/80 rounded-[24px] p-4 border border-white shadow-sm space-y-4">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[13px] font-bold text-charcoal">롤러 압력 강도</span>
+              <span id="intensity-label" class="text-xs font-display font-bold text-amberDeep">3단계 (표준)</span>
+            </div>
+            <input type="range" id="intensity-slider" min="1" max="5" value="3" oninput="setIntensity(this.value)" class="w-full" />
+            <div class="flex justify-between text-[10px] text-taupe mt-1 px-0.5">
+              <span>1 (부드러움)</span>
+              <span>3 (표준)</span>
+              <span>5 (강력 지압)</span>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-sand">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="text-[13px] font-bold text-charcoal">마사지 타이머</span>
+              <span id="timer-selected-label" class="text-xs font-semibold text-taupe">15분 코스</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="setTimerMinutes(15)" id="timer-btn-15" class="timer-btn py-2 rounded-xl bg-charcoal text-cream text-xs font-bold transition">15분</button>
+              <button onclick="setTimerMinutes(30)" id="timer-btn-30" class="timer-btn py-2 rounded-xl bg-cream border border-sandDark text-charcoal text-xs font-medium transition">30분</button>
+              <button onclick="setTimerMinutes(45)" id="timer-btn-45" class="timer-btn py-2 rounded-xl bg-cream border border-sandDark text-charcoal text-xs font-medium transition">45분</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= TAB 3: 사운드 & 무드 조명 ================= -->
+      <div id="tab-ambience" class="tab-pane hidden space-y-4">
+        
+        <!-- 스마트 무드 조명 컨트롤 -->
+        <div class="bg-white/80 rounded-[24px] p-4 border border-white shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-[13px] font-bold text-charcoal">웨이브 아치 & 트레이 무드등</h2>
+              <p class="text-[11px] text-taupe">공간을 감싸는 간접 조명 컬러 및 밝기</p>
+            </div>
+            <button id="light-power-btn" onclick="toggleLightPower()" class="px-3 py-1 rounded-full bg-amberGold/20 text-amberDeep text-xs font-bold">
+              ON
+            </button>
+          </div>
+
+          <!-- 컬러 프리셋 + 커스텀 피커 -->
+          <div class="flex items-center justify-between pt-1">
+            <button onclick="setLightColor('#E6A15C', '웜 앰버 골드')" class="color-preset flex flex-col items-center gap-1 group">
+              <span class="w-9 h-9 rounded-full bg-[#E6A15C] border-2 border-charcoal shadow-sm transition group-hover:scale-105"></span>
+              <span class="text-[10px] font-medium text-charcoal">웜 골드</span>
+            </button>
+            <button onclick="setLightColor('#F4C98E', '선셋 피치')" class="color-preset flex flex-col items-center gap-1 group">
+              <span class="w-9 h-9 rounded-full bg-[#F4C98E] border-2 border-white shadow-sm transition group-hover:scale-105"></span>
+              <span class="text-[10px] font-medium text-taupe">선셋 피치</span>
+            </button>
+            <button onclick="setLightColor('#B8A1D9', '릴렉스 라벤더')" class="color-preset flex flex-col items-center gap-1 group">
+              <span class="w-9 h-9 rounded-full bg-[#B8A1D9] border-2 border-white shadow-sm transition group-hover:scale-105"></span>
+              <span class="text-[10px] font-medium text-taupe">라벤더</span>
+            </button>
+            <button onclick="setLightColor('#8FC1B5', '포레스트 민트')" class="color-preset flex flex-col items-center gap-1 group">
+              <span class="w-9 h-9 rounded-full bg-[#8FC1B5] border-2 border-white shadow-sm transition group-hover:scale-105"></span>
+              <span class="text-[10px] font-medium text-taupe">민트</span>
+            </button>
+            <button onclick="setLightColor('#FFFDF7', '퓨어 화이트')" class="color-preset flex flex-col items-center gap-1 group">
+              <span class="w-9 h-9 rounded-full bg-[#FFFDF7] border-2 border-sandDark shadow-sm transition group-hover:scale-105"></span>
+              <span class="text-[10px] font-medium text-taupe">화이트</span>
+            </button>
+            <!-- 커스텀 컬러 피커 -->
+            <label class="flex flex-col items-center gap-1 cursor-pointer group">
+              <span class="w-9 h-9 rounded-full bg-gradient-to-tr from-rose-300 via-amber-200 to-sky-300 border-2 border-white shadow-sm flex items-center justify-center text-charcoal text-xs font-bold group-hover:scale-105 transition">+</span>
+              <span class="text-[10px] font-medium text-taupe">커스텀</span>
+              <input type="color" id="custom-color-picker" value="#E6A15C" oninput="setLightColor(this.value, '커스텀 컬러')" class="sr-only" />
+            </label>
+          </div>
+
+          <!-- 밝기 조절 슬라이더 -->
+          <div class="pt-1">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-charcoal">조명 밝기</span>
+              <span id="brightness-label" class="text-xs font-display font-bold text-amberDeep">85%</span>
+            </div>
+            <input type="range" id="brightness-slider" min="0" max="100" value="85" oninput="setLightBrightness(this.value)" class="w-full" />
+          </div>
+        </div>
+
+        <!-- 블루투스 스피커 & 사운드 테라피 -->
+        <div class="bg-white/80 rounded-[24px] p-4 border border-white shadow-sm space-y-3.5">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-[13px] font-bold text-charcoal">내장 블루투스 스피커 & 플레이어</h2>
+              <p class="text-[11px] text-taupe">내 음악 파일 재생 및 힐링 사운드 스트리밍</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-sand text-[10px] font-semibold text-charcoal">BT 5.3 연결됨</span>
+          </div>
+
+          <!-- 현재 재생 중인 곡 카드 + 이퀄라이저 + 시크바 + 이전/재생/다음 -->
+          <div class="bg-gradient-to-br from-[#2D2926] to-[#3E3732] text-cream rounded-[20px] p-3.5 shadow-sm space-y-3">
+            <!-- 유튜브 링크 선택 시 미니 임베드 플레이어 -->
+            <div id="youtube-embed-box" class="hidden rounded-xl overflow-hidden bg-black aspect-video border border-white/15">
+              <iframe id="youtube-iframe" class="w-full h-full" src="" title="YouTube Music Player"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <!-- 앨범 아트 / 웨이브 비주얼라이저 -->
+              <div class="w-11 h-11 rounded-2xl bg-amberGold/20 border border-amberGold/30 flex items-center justify-center shrink-0">
+                <div id="player-eq-bars" class="flex items-end gap-0.5 h-4">
+                  <span class="w-1 h-1.5 bg-amberGold rounded-full transition-all"></span>
+                  <span class="w-1 h-2.5 bg-amberGold rounded-full transition-all"></span>
+                  <span class="w-1 h-1.5 bg-amberGold rounded-full transition-all"></span>
+                  <span class="w-1 h-2 bg-amberGold rounded-full transition-all"></span>
+                </div>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <span id="player-source-badge" class="px-1.5 py-0.5 rounded bg-amberGold/20 text-amberGold text-[9px] font-bold shrink-0">힐링 프리셋</span>
+                </div>
+                <p id="player-current-title" class="text-[13px] font-bold truncate mt-0.5">잔잔한 파도 소리</p>
+                <p id="player-current-artist" class="text-[10.5px] text-cream/65 truncate">WAVE 내장 어쿠스틱 테라피</p>
+              </div>
+            </div>
+
+            <!-- 재생 진행률 프로그레스 바 (시크 가능) -->
+            <div class="space-y-1">
+              <input type="range" id="audio-progress-slider" min="0" max="100" value="0" oninput="seekAudio(this.value)"
+                class="w-full accent-amberGold" />
+              <div class="flex justify-between text-[9.5px] font-display text-cream/60">
+                <span id="audio-current-time">00:00</span>
+                <span id="audio-total-time">∞ 앰비언트</span>
+              </div>
+            </div>
+
+            <!-- 이전곡 / 재생·일시정지 / 다음곡 컨트롤 -->
+            <div class="flex items-center justify-center gap-5 pt-0.5">
+              <button onclick="prevTrack()" aria-label="이전 곡" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cream transition active:scale-90">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+              </button>
+              <button id="audio-play-btn" onclick="toggleAudioPlay()" aria-label="재생 및 일시정지"
+                class="w-11 h-11 rounded-full bg-amberGold text-charcoal flex items-center justify-center shadow-md active:scale-95 transition">
+                <svg id="audio-play-svg" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+              <button onclick="nextTrack()" aria-label="다음 곡" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-cream transition active:scale-90">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 폰 음악 앱 바로 연동 런처 -->
+          <div class="p-3 rounded-2xl bg-cream border border-sandDark space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-charcoal">📱 폰 음악 앱 바로 연동</span>
+              <span class="text-[9.5px] text-taupe">탭하면 해당 앱 스트리밍 연결</span>
+            </div>
+            <div class="grid grid-cols-4 gap-2">
+              <button onclick="launchExternalMusicApp('YouTube', 'https://m.youtube.com')" class="flex flex-col items-center gap-1 py-2 px-1 rounded-xl bg-white border border-sandDark hover:border-red-400 active:scale-95 transition">
+                <span class="w-6 h-6 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">▶</span>
+                <span class="text-[9.5px] font-semibold text-charcoal">YouTube</span>
+              </button>
+              <button onclick="launchExternalMusicApp('Spotify', 'https://open.spotify.com')" class="flex flex-col items-center gap-1 py-2 px-1 rounded-xl bg-white border border-sandDark hover:border-emerald-500 active:scale-95 transition">
+                <span class="w-6 h-6 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">●</span>
+                <span class="text-[9.5px] font-semibold text-charcoal">Spotify</span>
+              </button>
+              <button onclick="launchExternalMusicApp('Apple Music', 'https://music.apple.com')" class="flex flex-col items-center gap-1 py-2 px-1 rounded-xl bg-white border border-sandDark hover:border-pink-500 active:scale-95 transition">
+                <span class="w-6 h-6 rounded-full bg-pink-500 text-white flex items-center justify-center">
+                  <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.08-.52 2.72-1.3z"/>
+                  </svg>
+                </span>
+                <span class="text-[9.5px] font-semibold text-charcoal">Apple</span>
+              </button>
+              <button onclick="launchExternalMusicApp('기타 음악 앱', '')" class="flex flex-col items-center gap-1 py-2 px-1 rounded-xl bg-white border border-sandDark hover:border-amberGold active:scale-95 transition">
+                <span class="w-6 h-6 rounded-full bg-charcoal text-amberGold text-[11px] font-bold flex items-center justify-center">⋯</span>
+                <span class="text-[9.5px] font-semibold text-charcoal">기타 앱</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 내 음악 불러오기 & 사용자 지정 곡 추가 버튼 -->
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-charcoal text-cream text-[11.5px] font-bold shadow-sm hover:bg-charcoal/90 active:scale-98 transition">
+              <svg class="w-3.5 h-3.5 text-amberGold shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+              </svg>
+              <span>내 음악 파일 불러오기</span>
+              <input type="file" id="custom-audio-input" accept="audio/*" multiple onchange="handleAudioFileUpload(event)" class="hidden" />
+            </label>
+
+            <button onclick="toggleCustomTrackForm()" class="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-2xl bg-cream border border-sandDark text-charcoal text-[11.5px] font-bold hover:bg-sand/60 active:scale-98 transition">
+              <svg class="w-3.5 h-3.5 text-amberDeep shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+              </svg>
+              <span>직접 곡/URL 추가</span>
+            </button>
+          </div>
+
+          <!-- 사용자 지정 곡 입력 폼 (토글 표시) -->
+          <div id="custom-track-form" class="hidden p-3 rounded-2xl bg-cream border border-sandDark space-y-2">
+            <p class="text-[11px] font-bold text-charcoal">유튜브 링크 / 사용자 지정 곡 추가</p>
+            <input type="text" id="custom-song-title" placeholder="곡 제목 (예: 비 오는 날 재즈 플리)"
+              class="w-full px-3 py-2 rounded-xl bg-white border border-sandDark text-xs text-charcoal focus:outline-none focus:border-amberGold" />
+            <div class="grid grid-cols-2 gap-1.5">
+              <input type="text" id="custom-song-artist" placeholder="아티스트 / 채널명"
+                class="w-full px-3 py-2 rounded-xl bg-white border border-sandDark text-xs text-charcoal focus:outline-none focus:border-amberGold" />
+              <input type="url" id="custom-song-url" placeholder="유튜브 또는 오디오 URL"
+                class="w-full px-3 py-2 rounded-xl bg-white border border-sandDark text-xs text-charcoal focus:outline-none focus:border-amberGold" />
+            </div>
+            <div class="flex justify-end gap-1.5 pt-1">
+              <button onclick="toggleCustomTrackForm()" class="px-3 py-1.5 rounded-xl text-[11px] font-medium text-taupe hover:bg-sand/50">취소</button>
+              <button onclick="addCustomTrackItem()" class="px-3.5 py-1.5 rounded-xl bg-amberGold text-charcoal text-[11px] font-bold shadow-sm">플레이리스트에 추가</button>
+            </div>
+          </div>
+
+          <!-- 통합 플레이리스트 큐 (사용자 추가 곡 + 기본 힐링 프리셋) -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between px-0.5">
+              <span class="text-[11.5px] font-bold text-charcoal">플레이리스트 큐 (<span id="playlist-count">4</span>곡)</span>
+              <span class="text-[10px] text-taupe">탭하여 즉시 재생</span>
+            </div>
+            <div id="playlist-container" class="space-y-2 max-h-[210px] overflow-y-auto no-scrollbar pr-0.5">
+              <!-- JS로 동적 렌더링 -->
+            </div>
+          </div>
+
+          <!-- 스피커 볼륨 슬라이더 -->
+          <div class="pt-1 flex items-center gap-3">
+            <svg class="w-4 h-4 text-taupe shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+            </svg>
+            <div class="flex-1">
+              <div class="flex justify-between text-[11px] font-semibold mb-1">
+                <span>스피커 마스터 볼륨</span>
+                <span id="volume-label" class="font-display text-amberDeep">60%</span>
+              </div>
+              <input type="range" id="volume-slider" min="0" max="100" value="60" oninput="setAudioVolume(this.value)" class="w-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= TAB 4: AI 스마트 케어 ================= -->
+      <div id="tab-ai" class="tab-pane hidden space-y-4">
+        
+        <!-- AI 실시간 자세 분석 스캔 카드 -->
+        <div class="bg-gradient-to-br from-[#2D2926] to-[#3E3732] text-cream rounded-[26px] p-5 shadow-md relative overflow-hidden">
+          <div class="flex items-start justify-between">
+            <div>
+              <span class="inline-block px-2.5 py-0.5 rounded-full bg-amberGold/20 text-amberGold text-[10px] font-bold tracking-wider mb-2">
+                AI POSTURE SENSOR
+              </span>
+              <h2 class="text-[16px] font-bold">AI 실시간 자세 분석</h2>
+              <p class="text-[11px] text-cream/75 mt-1 leading-relaxed">
+                압력 센서와 S자 트랙이 사용자의 척추 곡선 및 긴장 부위를 측정하여 각도와 롤러 강도를 자동 보정합니다.
+              </p>
+            </div>
+          </div>
+
+          <button id="ai-scan-btn" onclick="runAiScan()"
+            class="mt-4 w-full py-3 rounded-2xl bg-amberGold text-charcoal font-bold text-xs shadow-lg hover:bg-amberGold/90 transition flex items-center justify-center gap-2 active:scale-98">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+            </svg>
+            <span id="ai-scan-btn-text">지금 내 체형 & 피로도 스캔하기</span>
+          </button>
+
+          <!-- AI 분석 결과 박스 (스캔 후 표시) -->
+          <div id="ai-scan-result" class="hidden mt-4 p-3.5 rounded-2xl bg-white/10 border border-white/15 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amberGold">✓ AI 맞춤 진단 완료</span>
+              <span class="text-[10px] text-cream/70">척추 곡률 일치도 98%</span>
+            </div>
+            <p id="ai-diagnosis-text" class="text-[11.5px] text-cream/90 leading-relaxed">
+              목·어깨 승모근과 요추(허리) 부위에 긴장도가 감지되었습니다. 132° 마사지 각도와 2단계 온열, 웨이브 지압 코스를 자동 적용했습니다.
+            </p>
+          </div>
+        </div>
+
+        <!-- AI 사용자 맞춤 마사지 모드 추천 리스트 -->
+        <div class="space-y-2.5">
+          <h3 class="text-[13px] font-bold text-charcoal px-1">AI 사용자 맞춤 추천 코스</h3>
+
+          <!-- 추천 1 -->
+          <div onclick="applyAiPreset('evening')" class="cursor-pointer bg-white/85 hover:bg-white rounded-[22px] p-4 border border-white shadow-sm transition flex items-center justify-between">
+            <div class="space-y-1 pr-2">
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-amberGold/20 text-amberDeep text-[10px] font-bold">퇴근 후 추천</span>
+                <span class="text-[10px] text-taupe">30분 · 릴렉스 150°</span>
+              </div>
+              <p class="text-[13px] font-bold text-charcoal">오늘 하루 수고한 당신을 위한 릴렉스 코스</p>
+              <p class="text-[11px] text-taupe">전신 웨이브 마사지 + 온열 2단계 + 웜 골드 조명</p>
+            </div>
+            <span class="px-3 py-1.5 rounded-full bg-charcoal text-cream text-[11px] font-bold shrink-0">적용</span>
+          </div>
+
+          <!-- 추천 2 -->
+          <div onclick="applyAiPreset('desk')" class="cursor-pointer bg-white/85 hover:bg-white rounded-[22px] p-4 border border-white shadow-sm transition flex items-center justify-between">
+            <div class="space-y-1 pr-2">
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-sand text-charcoal text-[10px] font-bold">오피스 피로</span>
+                <span class="text-[10px] text-taupe">15분 · 마사지 132°</span>
+              </div>
+              <p class="text-[13px] font-bold text-charcoal">거북목 & 허리 집중 지압 케어</p>
+              <p class="text-[11px] text-taupe">목·어깨·허리 강도 4단계 + 온열 3단계</p>
+            </div>
+            <span class="px-3 py-1.5 rounded-full bg-charcoal text-cream text-[11px] font-bold shrink-0">적용</span>
+          </div>
+
+          <!-- 추천 3 -->
+          <div onclick="applyAiPreset('sleep')" class="cursor-pointer bg-white/85 hover:bg-white rounded-[22px] p-4 border border-white shadow-sm transition flex items-center justify-between">
+            <div class="space-y-1 pr-2">
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-800 text-[10px] font-bold">취침 전</span>
+                <span class="text-[10px] text-taupe">45분 · 무중력 150°</span>
+              </div>
+              <p class="text-[13px] font-bold text-charcoal">깊은 수면을 부르는 라벤더 나이트</p>
+              <p class="text-[11px] text-taupe">부드러운 주무름 1단계 + 라벤더 무드등 + 파도 소리</p>
+            </div>
+            <span class="px-3 py-1.5 rounded-full bg-charcoal text-cream text-[11px] font-bold shrink-0">적용</span>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <!-- 플로팅 AI 음성 제어 마이크 버튼 -->
+    <button onclick="openVoiceModal()" aria-label="AI 음성 제어"
+      class="absolute bottom-[86px] right-5 z-30 w-13 h-13 p-3.5 rounded-full bg-gradient-to-tr from-charcoal to-[#4A423B] text-amberGold shadow-[0_8px_24px_rgba(45,41,38,0.35)] border border-amberGold/40 flex items-center justify-center hover:scale-105 active:scale-95 transition">
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/>
+      </svg>
+    </button>
+
+    <!-- 하단 내비게이션 바 -->
+    <nav class="relative z-30 bg-cream/95 backdrop-blur-md border-t border-sand px-4 pt-2 pb-5 flex items-center justify-around">
+      <button onclick="switchTab('home')" id="nav-home" class="nav-item flex flex-col items-center gap-1 text-charcoal font-bold transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+        </svg>
+        <span class="text-[10px]">홈·컨트롤</span>
+      </button>
+
+      <button onclick="switchTab('massage')" id="nav-massage" class="nav-item flex flex-col items-center gap-1 text-taupe font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span class="text-[10px]">마사지</span>
+      </button>
+
+      <button onclick="switchTab('ambience')" id="nav-ambience" class="nav-item flex flex-col items-center gap-1 text-taupe font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+        </svg>
+        <span class="text-[10px]">사운드&조명</span>
+      </button>
+
+      <button onclick="switchTab('ai')" id="nav-ai" class="nav-item flex flex-col items-center gap-1 text-taupe font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/>
+        </svg>
+        <span class="text-[10px]">AI 케어</span>
+      </button>
+    </nav>
+
+    <!-- AI 음성 제어 인터랙티브 모달 (프레임 내부 오버레이) -->
+    <div id="voice-modal" class="hidden absolute inset-0 z-40 bg-charcoal/85 backdrop-blur-md flex flex-col justify-end p-5 text-cream transition-opacity">
+      <div class="bg-[#36302B] rounded-[30px] p-5 border border-white/10 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-amberGold tracking-wider">✦ WAVE AI 음성 제어</span>
+          <button onclick="closeVoiceModal()" class="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-xs hover:bg-white/20">✕</button>
+        </div>
+
+        <!-- 음성 인식 웨이브 애니메이션 -->
+        <div class="py-4 flex flex-col items-center justify-center">
+          <div class="flex items-center gap-1.5 h-9 mb-3">
+            <span class="wave-bar w-1.5 bg-amberGold rounded-full" style="animation-delay: 0.0s"></span>
+            <span class="wave-bar w-1.5 bg-amberGold rounded-full" style="animation-delay: 0.15s"></span>
+            <span class="wave-bar w-1.5 bg-amberGold rounded-full" style="animation-delay: 0.3s"></span>
+            <span class="wave-bar w-1.5 bg-amberGold rounded-full" style="animation-delay: 0.45s"></span>
+            <span class="wave-bar w-1.5 bg-amberGold rounded-full" style="animation-delay: 0.2s"></span>
+          </div>
+          <p id="voice-prompt-status" class="text-sm font-bold text-center">"원하시는 휴식 모드를 말씀해 주세요"</p>
+          <p class="text-[11px] text-cream/60 mt-1">아래 예시 음성 명령을 탭하여 즉시 실행할 수 있습니다</p>
+        </div>
+
+        <!-- 인터랙티브 예시 명령어 버튼들 -->
+        <div class="space-y-2">
+          <button onclick="executeVoiceCommand('relax')" class="w-full p-3 rounded-2xl bg-white/10 hover:bg-amberGold hover:text-charcoal text-left text-xs font-medium transition flex items-center justify-between">
+            <span>🎙️ "릴렉스 모드로 바꿔줘"</span>
+            <span class="text-[10px] opacity-70">150° 무중력 전환</span>
+          </button>
+          <button onclick="executeVoiceCommand('warm')" class="w-full p-3 rounded-2xl bg-white/10 hover:bg-amberGold hover:text-charcoal text-left text-xs font-medium transition flex items-center justify-between">
+            <span>🎙️ "따뜻한 조명에 온열 켜줘"</span>
+            <span class="text-[10px] opacity-70">웜 골드 + 온열 2단계</span>
+          </button>
+          <button onclick="executeVoiceCommand('shoulder')" class="w-full p-3 rounded-2xl bg-white/10 hover:bg-amberGold hover:text-charcoal text-left text-xs font-medium transition flex items-center justify-between">
+            <span>🎙️ "목이랑 어깨 집중 마사지 시작해줘"</span>
+            <span class="text-[10px] opacity-70">상체 지압 + 파도 소리</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 상단 토스트 알림 메시지 -->
+    <div id="toast-msg" class="pointer-events-none opacity-0 transition-all duration-300 absolute top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-charcoal/95 text-cream text-xs font-medium shadow-lg whitespace-nowrap border border-amberGold/30">
+      설정되었습니다
+    </div>
+
+  </div>
+
+  <!-- 앱 인터랙션 및 사운드 제어 스크립트 -->
+  <script>
+    // 앱 중앙 상태 객체
+    const appState = {
+      power: true,
+      reclineMode: 'sofa', // 'sofa' | 'massage' | 'relax'
+      heatLevel: 0, // 0, 1, 2, 3
+      massageActive: false,
+      zones: { neck: true, back: true, waist: true, hip: true },
+      technique: '주무름',
+      intensity: 3,
+      timerMinutes: 15,
+      timerSecondsLeft: 15 * 60,
+      lightOn: true,
+      lightColor: '#E6A15C',
+      lightName: '웜 앰버 골드',
+      lightBrightness: 85,
+      audioPlaying: false,
+      trackIndex: 0,
+      volume: 60,
+      aiScanning: false
+    };
+
+    // 기본 힐링 프리셋 + 사용자 추가 트랙 통합 플레이리스트
+    const tracks = [
+      {
+        id: 'preset-0',
+        name: '잔잔한 파도 소리',
+        artist: 'WAVE 내장 어쿠스틱 테라피',
+        desc: '깊은 이완을 돕는 자연 화이트노이즈',
+        icon: '🌊',
+        sourceType: 'preset',
+        freq: 110,
+        noiseType: 'pink'
+      },
+      {
+        id: 'preset-1',
+        name: '비 오는 숲속',
+        artist: 'WAVE 자연 사운드',
+        desc: '나뭇잎을 적시는 빗소리와 바람',
+        icon: '🌧️',
+        sourceType: 'preset',
+        freq: 180,
+        noiseType: 'white'
+      },
+      {
+        id: 'preset-2',
+        name: '클래식 힐링 피아노',
+        artist: 'WAVE 라운지 앰비언트',
+        desc: '따뜻한 저녁 라운지를 위한 피아노 선율',
+        icon: '🎹',
+        sourceType: 'preset',
+        freq: 261.63,
+        noiseType: 'sine'
+      },
+      {
+        id: 'preset-3',
+        name: '딥 슬립 델타파',
+        artist: 'WAVE 수면 케어',
+        desc: '숙면을 유도하는 저주파 브라운 노이즈',
+        icon: '🌙',
+        sourceType: 'preset',
+        freq: 75,
+        noiseType: 'brown'
+      }
+    ];
+
+    let timerInterval = null;
+    let toastTimeout = null;
+    let toneNoise = null;
+    let toneFilter = null;
+    let toneSynth = null;
+    let pianoLoop = null;
+    let htmlAudio = new Audio(); // 실제 오디오 파일 및 URL 재생용 HTML5 Audio 인스턴스
+    htmlAudio.preload = 'metadata';
+
+    // HTML5 Audio 이벤트 바인딩 (진행률 동기화 및 곡 종료 시 다음 곡 자동 재생)
+    htmlAudio.addEventListener('timeupdate', () => {
+      if (!htmlAudio.duration || isNaN(htmlAudio.duration)) return;
+      const pct = (htmlAudio.currentTime / htmlAudio.duration) * 100;
+      document.getElementById('audio-progress-slider').value = pct;
+      document.getElementById('audio-current-time').textContent = formatTime(htmlAudio.currentTime);
+      document.getElementById('audio-total-time').textContent = formatTime(htmlAudio.duration);
+    });
+
+    htmlAudio.addEventListener('loadedmetadata', () => {
+      if (htmlAudio.duration && !isNaN(htmlAudio.duration)) {
+        document.getElementById('audio-total-time').textContent = formatTime(htmlAudio.duration);
+      }
+    });
+
+    htmlAudio.addEventListener('ended', () => {
+      nextTrack(true);
+    });
+
+    function formatTime(sec) {
+      if (!sec || isNaN(sec) || !isFinite(sec)) return '00:00';
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const s = String(Math.floor(sec % 60)).padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    // 초기화
+    window.onload = function () {
+      updateClock();
+      setInterval(updateClock, 30000);
+      renderPlaylist();
+      updatePlayerMetaUI();
+      renderAll();
+      startCountdownLoop();
+    };
+
+    // 사용자 안마의자 사진 업로드 및 로컬 저장
+    function handleChairPhotoUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        const dataUrl = e.target.result;
+        applyChairPhoto(dataUrl);
+        try {
+          localStorage.setItem('wave_lounge_chair_photo', dataUrl);
+        } catch (err) {}
+        showToast('안마의자 사진이 적용되었습니다');
+      };
+      reader.readAsDataURL(file);
+      event.target.value = '';
+    }
+
+    function loadSavedChairPhoto() {
+      try {
+        const saved = localStorage.getItem('wave_lounge_chair_photo');
+        if (saved) applyChairPhoto(saved);
+      } catch (err) {}
+    }
+
+    function applyChairPhoto(srcUrl) {
+      const img = document.getElementById('chair-photo-img');
+      const placeholder = document.getElementById('chair-photo-placeholder');
+      const changeBtn = document.getElementById('chair-photo-change-btn');
+      if (!img) return;
+      img.src = srcUrl;
+      img.classList.remove('hidden');
+      if (placeholder) placeholder.classList.add('hidden');
+      if (changeBtn) changeBtn.classList.remove('hidden');
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('status-clock').textContent = `${hh}:${mm}`;
+    }
+
+    // 토스트 알림 표시 (alert 대체)
+    function showToast(message) {
+      const toast = document.getElementById('toast-msg');
+      toast.textContent = message;
+      toast.classList.remove('opacity-0', '-translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-2');
+      }, 2200);
+    }
+
+    // 전원 ON/OFF 토글
+    function togglePower() {
+      appState.power = !appState.power;
+      const overlay = document.getElementById('power-off-overlay');
+      const powerBtn = document.getElementById('power-btn');
+      const btDot = document.getElementById('bt-dot');
+      const btText = document.getElementById('bt-text');
+
+      if (appState.power) {
+        overlay.classList.add('hidden');
+        powerBtn.classList.replace('bg-sand', 'bg-charcoal');
+        powerBtn.classList.replace('text-charcoal', 'text-cream');
+        btDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse';
+        btText.textContent = '연결됨';
+        showToast('웨이브 라운지 전원이 켜졌습니다');
+      } else {
+        overlay.classList.remove('hidden');
+        powerBtn.classList.replace('bg-charcoal', 'bg-sand');
+        powerBtn.classList.replace('text-cream', 'text-charcoal');
+        btDot.className = 'w-1.5 h-1.5 rounded-full bg-taupe';
+        btText.textContent = '대기 모드';
+        appState.massageActive = false;
+        if (appState.audioPlaying) toggleAudioPlay();
+      }
+      renderAll();
+    }
+
+    // 하단 탭 전환
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.remove('text-charcoal', 'font-bold');
+        btn.classList.add('text-taupe', 'font-medium');
+      });
+      const activeNav = document.getElementById(`nav-${tabName}`);
+      activeNav.classList.remove('text-taupe', 'font-medium');
+      activeNav.classList.add('text-charcoal', 'font-bold');
+    }
+
+    // 1. 3단계 리클라이닝 각도 조절
+    
+    function syncWaveChairStageMotion(mode) {
+      const stage = document.getElementById('wave-chair-stage');
+      if (!stage) return;
+      const presets = {
+        sofa: { tilt: '0deg', shiftX: '0px', shiftY: '0px', footAngle: '0deg', footExtend: '0px' },
+        massage: { tilt: '-15deg', shiftX: '-12px', shiftY: '7px', footAngle: '-22deg', footExtend: '5px' },
+        relax: { tilt: '-26deg', shiftX: '-20px', shiftY: '13px', footAngle: '-34deg', footExtend: '9px' }
+      };
+      const cfg = presets[mode] || presets.sofa;
+      stage.style.setProperty('--chair-tilt', cfg.tilt);
+      stage.style.setProperty('--chair-shift-x', cfg.shiftX);
+      stage.style.setProperty('--chair-shift-y', cfg.shiftY);
+      stage.style.setProperty('--footrest-angle', cfg.footAngle);
+      stage.style.setProperty('--footrest-extend', cfg.footExtend);
+    }
+
+    function syncWaveChairLighting(hex, ratio) {
+      const stage = document.getElementById('wave-chair-stage');
+      if (!stage) return;
+      const cleanHex = (hex || '#FFB85C').replace('#', '');
+      const r = parseInt(cleanHex.slice(0, 2), 16) || 255;
+      const g = parseInt(cleanHex.slice(2, 4), 16) || 184;
+      const b = parseInt(cleanHex.slice(4, 6), 16) || 92;
+      stage.style.setProperty('--led-color', `#${cleanHex}`);
+      stage.style.setProperty('--led-rgb', `${r}, ${g}, ${b}`);
+      stage.style.setProperty('--led-opacity', Math.max(0.08, Math.min(1, ratio * 0.95)).toFixed(2));
+      stage.style.setProperty('--led-blur', `${Math.round(4 + ratio * 14)}px`);
+    }
+
+    function syncWaveChairHeat(level) {
+      const heatLayer = document.querySelector('#wave-chair-stage .wave-heat-glow-layer');
+      if (!heatLayer) return;
+      const heatOpacityMap = { 0: 0, 1: 0.35, 2: 0.65, 3: 0.95 };
+      heatLayer.style.opacity = String(heatOpacityMap[level] ?? 0);
+    }
+
+    function setReclineMode(mode) {
+      if (!appState.power) return;
+      appState.reclineMode = mode;
+      syncWaveChairStageMotion(mode);
+
+      const chairPhoto = document.getElementById('chair-photo');
+      const bodyGroup = document.getElementById('chair-body-group');
+      const backrestGroup = document.getElementById('chair-backrest-group');
+      const legrestGroup = document.getElementById('chair-legrest-group');
+      const modeTitle = document.getElementById('preview-mode-title');
+      const degreeLabel = document.getElementById('angle-degree-label');
+
+      // 버튼 스타일 초기화
+      document.querySelectorAll('.recline-btn').forEach(btn => {
+        btn.classList.remove('border-2', 'border-charcoal', 'bg-charcoal', 'text-cream');
+        btn.classList.add('border', 'border-sandDark', 'bg-cream/80', 'text-charcoal');
+        const sub = btn.querySelector('span:last-child');
+        if (sub) {
+          sub.classList.remove('opacity-75');
+          sub.classList.add('text-taupe');
+        }
+      });
+
+      const activeBtn = document.getElementById(`btn-mode-${mode}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('border', 'border-sandDark', 'bg-cream/80', 'text-charcoal');
+        activeBtn.classList.add('border-2', 'border-charcoal', 'bg-charcoal', 'text-cream');
+        const activeSub = activeBtn.querySelector('span:last-child');
+        if (activeSub) {
+          activeSub.classList.remove('text-taupe');
+          activeSub.classList.add('opacity-75');
+        }
+      }
+
+      if (mode === 'sofa') {
+        if (chairPhoto) chairPhoto.style.transform = 'perspective(900px) translate(0px, 0px) rotate(0deg) scale(1)';
+        if (bodyGroup) bodyGroup.style.transform = 'translate(0px, 0px) rotate(0deg)';
+        if (backrestGroup) backrestGroup.style.transform = 'rotate(0deg)';
+        if (legrestGroup) legrestGroup.style.transform = 'rotate(0deg)';
+        modeTitle.textContent = '소파 모드 (기본 115°)';
+        degreeLabel.textContent = '115°';
+        showToast('소파 모드 (115°)로 전환되었습니다');
+      } else if (mode === 'massage') {
+        if (chairPhoto) chairPhoto.style.transform = 'perspective(900px) translate(-12px, -3px) rotate(-9deg) scale(0.985)';
+        if (bodyGroup) bodyGroup.style.transform = 'translate(-8px, -2px) rotate(-7deg)';
+        if (backrestGroup) backrestGroup.style.transform = 'rotate(-5deg)';
+        if (legrestGroup) legrestGroup.style.transform = 'rotate(-10deg)';
+        modeTitle.textContent = '마사지 모드 (132°)';
+        degreeLabel.textContent = '132°';
+        showToast('집중 케어 마사지 모드 (132°)로 조절되었습니다');
+      } else if (mode === 'relax') {
+        if (chairPhoto) chairPhoto.style.transform = 'perspective(900px) translate(-22px, -1px) rotate(-19deg) scale(0.965)';
+        if (bodyGroup) bodyGroup.style.transform = 'translate(-14px, -4px) rotate(-15deg)';
+        if (backrestGroup) backrestGroup.style.transform = 'rotate(-11deg)';
+        if (legrestGroup) legrestGroup.style.transform = 'rotate(-18deg)';
+        modeTitle.textContent = '릴렉스 모드 (최대 150°)';
+        degreeLabel.textContent = '150°';
+        showToast('무중력 릴렉스 모드 (150°)로 전환되었습니다');
+      }
+      notifyParent();
+    }
+
+    
+
+    // 2. 온열 기능 (0~3단계)
+    function setHeatLevel(level) {
+      if (!appState.power) return;
+      appState.heatLevel = level;
+
+      const temps = ['OFF', '38°C', '42°C', '45°C'];
+      const descs = [
+        '현재 꺼짐 (피로 완화 히팅)',
+        '1단계 은은한 온기 (38°C)',
+        '2단계 표준 온열 케어 (42°C)',
+        '3단계 집중 딥 히팅 (45°C)'
+      ];
+      const opacities = [0, 0.35, 0.65, 0.95];
+
+      document.querySelectorAll('.heat-btn').forEach((btn, idx) => {
+        if (idx === level) {
+          btn.classList.remove('text-charcoal', 'font-medium', 'hover:bg-sand/60');
+          btn.classList.add('bg-charcoal', 'text-cream', 'font-bold');
+        } else {
+          btn.classList.remove('bg-charcoal', 'text-cream', 'font-bold');
+          btn.classList.add('text-charcoal', 'font-medium', 'hover:bg-sand/60');
+        }
+      });
+
+      document.getElementById('heat-temp-badge').textContent = temps[level];
+      document.getElementById('heat-desc').textContent = descs[level];
+      document.getElementById('preview-heat-tag').textContent = level === 0 ? '온열 OFF' : `온열 ${level}단계 (${temps[level]})`;
+      document.getElementById('heat-overlay').style.opacity = opacities[level];
+      syncWaveChairHeat(level);
+
+      showToast(level === 0 ? '온열 기능이 꺼졌습니다' : `온열 ${level}단계 (${temps[level]}) 가동`);
+      notifyParent();
+    }
+
+    // 3. 마사지 부위, 기법, 강도, 타이머 제어
+    function toggleMassageActive() {
+      if (!appState.power) return;
+      appState.massageActive = !appState.massageActive;
+      renderMassageVisuals();
+      showToast(appState.massageActive ? `${appState.technique} 마사지를 시작합니다` : '마사지가 일시정지되었습니다');
+    }
+
+    function toggleZone(zone) {
+      if (!appState.power) return;
+      appState.zones[zone] = !appState.zones[zone];
+      renderMassageVisuals();
+    }
+
+    function selectAllZones() {
+      if (!appState.power) return;
+      appState.zones = { neck: true, back: true, waist: true, hip: true };
+      renderMassageVisuals();
+      showToast('전신(목·등·허리·엉덩이) 부위가 선택되었습니다');
+    }
+
+    function setTechnique(tech) {
+      if (!appState.power) return;
+      appState.technique = tech;
+      document.querySelectorAll('.tech-btn').forEach(btn => {
+        btn.classList.remove('bg-charcoal', 'text-cream', 'font-bold');
+        btn.classList.add('bg-cream', 'border', 'border-sandDark', 'text-charcoal', 'font-medium');
+      });
+      const activeBtn = document.getElementById(`tech-${tech}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('bg-cream', 'border', 'border-sandDark', 'text-charcoal', 'font-medium');
+        activeBtn.classList.add('bg-charcoal', 'text-cream', 'font-bold');
+      }
+      renderMassageVisuals();
+      showToast(`마사지 기법: ${tech} 모드`);
+    }
+
+    function setIntensity(val) {
+      appState.intensity = Number(val);
+      const labels = ['', '1단계 (부드러움)', '2단계 (약함)', '3단계 (표준)', '4단계 (강함)', '5단계 (강력 지압)'];
+      document.getElementById('intensity-label').textContent = labels[appState.intensity] || `${val}단계`;
+    }
+
+    function setTimerMinutes(mins) {
+      appState.timerMinutes = mins;
+      appState.timerSecondsLeft = mins * 60;
+      document.getElementById('timer-selected-label').textContent = `${mins}분 코스`;
+
+      document.querySelectorAll('.timer-btn').forEach(btn => {
+        btn.classList.remove('bg-charcoal', 'text-cream', 'font-bold');
+        btn.classList.add('bg-cream', 'border', 'border-sandDark', 'text-charcoal', 'font-medium');
+      });
+      const activeBtn = document.getElementById(`timer-btn-${mins}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('bg-cream', 'border', 'border-sandDark', 'text-charcoal', 'font-medium');
+        activeBtn.classList.add('bg-charcoal', 'text-cream', 'font-bold');
+      }
+      updateTimerDisplay();
+      showToast(`마사지 타이머가 ${mins}분으로 설정되었습니다`);
+    }
+
+    function updateTimerDisplay() {
+      const m = String(Math.floor(appState.timerSecondsLeft / 60)).padStart(2, '0');
+      const s = String(appState.timerSecondsLeft % 60).padStart(2, '0');
+      document.getElementById('timer-display').textContent = `${m}:${s}`;
+    }
+
+    function startCountdownLoop() {
+      if (timerInterval) clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (appState.power && appState.massageActive && appState.timerSecondsLeft > 0) {
+          appState.timerSecondsLeft--;
+          updateTimerDisplay();
+          if (appState.timerSecondsLeft === 0) {
+            appState.massageActive = false;
+            renderMassageVisuals();
+            showToast('설정한 마사지 코스가 완료되었습니다');
+          }
+        }
+      }, 1000);
+    }
+
+    function renderMassageVisuals() {
+      const startBtn = document.getElementById('massage-start-btn');
+      const previewTag = document.getElementById('preview-massage-tag');
+
+      if (appState.massageActive) {
+        startBtn.textContent = '마사지 중지';
+        startBtn.classList.remove('bg-charcoal', 'text-cream');
+        startBtn.classList.add('bg-amberGold', 'text-charcoal');
+        previewTag.textContent = `${appState.technique} 작동 중 (${appState.intensity}단)`;
+      } else {
+        startBtn.textContent = '마사지 시작';
+        startBtn.classList.remove('bg-amberGold', 'text-charcoal');
+        startBtn.classList.add('bg-charcoal', 'text-cream');
+        previewTag.textContent = '마사지 대기';
+      }
+
+      ['neck', 'back', 'waist', 'hip'].forEach(zone => {
+        const isSelected = appState.zones[zone];
+        const btn = document.getElementById(`zone-btn-${zone}`);
+        const roller = document.getElementById(`roller-${zone}`);
+
+        if (btn) {
+          const dot = btn.querySelector('.zone-dot');
+          if (isSelected) {
+            btn.classList.remove('border', 'border-sandDark', 'bg-cream', 'text-taupe', 'font-medium');
+            btn.classList.add('border-2', 'border-charcoal', 'bg-sand/60', 'text-charcoal', 'font-bold');
+            if (dot) dot.classList.replace('bg-sandDark', 'bg-amberGold');
+          } else {
+            btn.classList.remove('border-2', 'border-charcoal', 'bg-sand/60', 'text-charcoal', 'font-bold');
+            btn.classList.add('border', 'border-sandDark', 'bg-cream', 'text-taupe', 'font-medium');
+            if (dot) dot.classList.replace('bg-amberGold', 'bg-sandDark');
+          }
+        }
+
+        if (roller) {
+          if (isSelected && appState.massageActive) {
+            roller.style.opacity = '1';
+            roller.classList.add('roller-active');
+          } else if (isSelected) {
+            roller.style.opacity = '0.55';
+            roller.classList.remove('roller-active');
+          } else {
+            roller.style.opacity = '0.15';
+            roller.classList.remove('roller-active');
+          }
+        }
+      });
+      notifyParent();
+    }
+
+    // 4. 아치 무드 조명 색상 & 밝기 제어
+    function toggleLightPower() {
+      if (!appState.power) return;
+      appState.lightOn = !appState.lightOn;
+      const btn = document.getElementById('light-power-btn');
+      if (appState.lightOn) {
+        btn.textContent = 'ON';
+        btn.className = 'px-3 py-1 rounded-full bg-amberGold/20 text-amberDeep text-xs font-bold';
+      } else {
+        btn.textContent = 'OFF';
+        btn.className = 'px-3 py-1 rounded-full bg-sand text-taupe text-xs font-bold';
+      }
+      renderLighting();
+    }
+
+    function setLightColor(hex, name) {
+      if (!appState.power) return;
+      appState.lightColor = hex;
+      appState.lightName = name;
+      appState.lightOn = true;
+      const btn = document.getElementById('light-power-btn');
+      btn.textContent = 'ON';
+      btn.className = 'px-3 py-1 rounded-full bg-amberGold/20 text-amberDeep text-xs font-bold';
+      renderLighting();
+      showToast(`무드등 컬러: ${name}`);
+    }
+
+    function setLightBrightness(val) {
+      appState.lightBrightness = Number(val);
+      if (appState.lightBrightness > 0 && !appState.lightOn) {
+        appState.lightOn = true;
+        const btn = document.getElementById('light-power-btn');
+        btn.textContent = 'ON';
+        btn.className = 'px-3 py-1 rounded-full bg-amberGold/20 text-amberDeep text-xs font-bold';
+      }
+      renderLighting();
+    }
+
+    function renderLighting() {
+      const effectiveBrightness = (appState.power && appState.lightOn) ? appState.lightBrightness : 0;
+      const ratio = effectiveBrightness / 100;
+      const color = appState.lightColor;
+
+      document.getElementById('brightness-label').textContent = `${effectiveBrightness}%`;
+      document.getElementById('brightness-slider').value = effectiveBrightness;
+
+      // SVG 아치 조명, 베이스 조명, 트레이 무드등 업데이트
+      const archLed = document.getElementById('arch-led-strip');
+      const baseLed = document.getElementById('base-led-strip');
+      const trayOrbGlow = document.getElementById('tray-orb-glow');
+      const orbMidStop = document.getElementById('orb-mid-stop');
+      const orbEdgeStop = document.getElementById('orb-edge-stop');
+      const ambientBg = document.getElementById('ambient-glow-bg');
+
+      archLed.setAttribute('stroke', color);
+      archLed.setAttribute('opacity', ratio.toFixed(2));
+      baseLed.setAttribute('stroke', color);
+      baseLed.setAttribute('opacity', (ratio * 0.9).toFixed(2));
+
+      trayOrbGlow.setAttribute('fill', color);
+      trayOrbGlow.setAttribute('opacity', (ratio * 0.55).toFixed(2));
+      orbMidStop.setAttribute('stop-color', effectiveBrightness > 0 ? color : '#E5DFD5');
+      orbEdgeStop.setAttribute('stop-color', effectiveBrightness > 0 ? color : '#CFC7BA');
+
+      // 배경 글로우 그라데이션
+      const r = parseInt(color.slice(1, 3), 16) || 230;
+      const g = parseInt(color.slice(3, 5), 16) || 161;
+      const b = parseInt(color.slice(5, 7), 16) || 92;
+      syncWaveChairLighting(color, ratio);
+      ambientBg.style.background = `radial-gradient(circle at 60% 58%, rgba(${r}, ${g}, ${b}, ${(ratio * 0.45).toFixed(2)}) 0%, rgba(${r}, ${g}, ${b}, ${(ratio * 0.08).toFixed(2)}) 55%, transparent 75%)`;
+
+      // 홈 퀵 카드 업데이트
+      document.getElementById('quick-light-dot').style.backgroundColor = effectiveBrightness > 0 ? color : '#D8CFC0';
+      document.getElementById('quick-light-name').textContent = effectiveBrightness > 0 ? appState.lightName : '조명 꺼짐';
+      document.getElementById('quick-light-bright').textContent = effectiveBrightness > 0 ? `밝기 ${effectiveBrightness}%` : 'OFF';
+      const chairPhoto = document.getElementById('chair-photo');
+      if (chairPhoto) {
+        chairPhoto.style.filter = effectiveBrightness > 0
+          ? `drop-shadow(0 8px 18px rgba(${r}, ${g}, ${b}, ${(ratio * 0.65).toFixed(2)}))`
+          : 'drop-shadow(0 10px 12px rgba(45,41,38,.25))';
+      }
+      notifyParent();
+    }
+
+    // 5. 블루투스 스피커 (사용자 파일 업로드 + 유튜브/URL 추가 + 폰 음악 앱 연동 + Tone.js 사운드 테라피)
+    function extractYoutubeId(url) {
+      if (!url) return null;
+      const regExp = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
+      const match = url.match(regExp);
+      return match ? match[1] : null;
+    }
+
+    function launchExternalMusicApp(appName, webUrl) {
+      if (!appState.power) return;
+      tracks.unshift({
+        id: 'app-' + Date.now(),
+        name: `${appName} 외부 스트리밍 연동 중`,
+        artist: `스마트폰 ${appName} 오디오 출력`,
+        desc: '블루투스 5.3 스피커로 사운드 전송 중',
+        icon: '📱',
+        sourceType: 'app-link',
+        freq: 140,
+        noiseType: 'pink'
+      });
+      appState.trackIndex = 0;
+      renderPlaylist();
+      updatePlayerMetaUI();
+      if (!appState.audioPlaying) {
+        toggleAudioPlay();
+      } else {
+        stopAllAudioSources();
+        startCurrentTrackAudio();
+      }
+      if (webUrl) {
+        window.open(webUrl, '_blank', 'noopener,noreferrer');
+      }
+      showToast(`${appName} 오디오가 블루투스 스피커에 연결되었습니다`);
+    }
+
+    function renderPlaylist() {
+      const container = document.getElementById('playlist-container');
+      const countEl = document.getElementById('playlist-count');
+      countEl.textContent = tracks.length;
+
+      container.innerHTML = tracks.map((t, i) => {
+        const isSelected = i === appState.trackIndex;
+        const isCustom = ['file', 'url', 'youtube', 'custom-sim', 'app-link'].includes(t.sourceType);
+        const tagLabel = t.sourceType === 'file' ? '내 파일'
+          : t.sourceType === 'youtube' ? 'YouTube'
+          : t.sourceType === 'app-link' ? '앱 연동'
+          : (isCustom ? '사용자 곡' : '프리셋');
+
+        return `
+          <div onclick="selectTrack(${i})"
+            class="cursor-pointer w-full flex items-center justify-between p-3 rounded-2xl transition ${
+              isSelected
+                ? 'bg-charcoal text-cream shadow-sm'
+                : 'bg-cream border border-sandDark text-charcoal hover:bg-sand/50'
+            }">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1 pr-2">
+              <span class="text-base shrink-0">${t.icon}</span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5">
+                  <p class="text-xs font-bold truncate">${escapeHtml(t.name)}</p>
+                  <span class="px-1.5 py-0.2 rounded text-[9px] font-semibold shrink-0 ${
+                    isSelected ? 'bg-white/15 text-amberGold' : 'bg-sand text-taupe'
+                  }">${tagLabel}</span>
+                </div>
+                <p class="text-[10px] truncate mt-0.5 ${isSelected ? 'opacity-75' : 'text-taupe'}">${escapeHtml(t.artist)}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              ${isSelected ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amberGold text-charcoal">선택됨</span>' : ''}
+              ${isCustom ? `
+                <button onclick="removeTrack(event, ${i})" aria-label="곡 삭제"
+                  class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] ${isSelected ? 'hover:bg-white/20 text-cream/70' : 'hover:bg-sand text-taupe'}">
+                  ✕
+                </button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    // 기기 내 오디오 파일 업로드 처리 (mp3, wav, m4a, ogg 등)
+    function handleAudioFileUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+
+      let firstNewIndex = tracks.length;
+      files.forEach(file => {
+        const objectUrl = URL.createObjectURL(file);
+        const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+        tracks.unshift({
+          id: 'file-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          name: cleanTitle,
+          artist: '내 기기 오디오 파일',
+          desc: file.type || '사용자 로컬 음악',
+          icon: '🎵',
+          sourceType: 'file',
+          audioUrl: objectUrl
+        });
+      });
+
+      // 방금 추가한 첫 번째 곡을 선택하고 즉시 재생
+      appState.trackIndex = 0;
+      renderPlaylist();
+      updatePlayerMetaUI();
+      if (!appState.audioPlaying) {
+        toggleAudioPlay();
+      } else {
+        stopAllAudioSources();
+        startCurrentTrackAudio();
+      }
+      showToast(`'${tracks[0].name}' 곡이 추가되어 재생됩니다`);
+      event.target.value = '';
+    }
+
+    function toggleCustomTrackForm() {
+      const form = document.getElementById('custom-track-form');
+      form.classList.toggle('hidden');
+      if (!form.classList.contains('hidden')) {
+        document.getElementById('custom-song-title').focus();
+      }
+    }
+
+    // 사용자 지정 곡/URL 추가 처리
+    function addCustomTrackItem() {
+      const titleInput = document.getElementById('custom-song-title');
+      const artistInput = document.getElementById('custom-song-artist');
+      const urlInput = document.getElementById('custom-song-url');
+
+      const title = titleInput.value.trim();
+      if (!title) {
+        showToast('추가할 곡 제목을 입력해 주세요');
+        return;
+      }
+      const artist = artistInput.value.trim() || '사용자 지정 플레이리스트';
+      const url = urlInput.value.trim();
+      const ytId = extractYoutubeId(url);
+
+      tracks.unshift({
+        id: 'custom-' + Date.now(),
+        name: title,
+        artist: artist,
+        desc: ytId ? 'YouTube 스트리밍 재생' : (url ? '외부 오디오 스트림' : '사용자 맞춤 힐링 사운드'),
+        icon: ytId ? '▶️' : '🎧',
+        sourceType: ytId ? 'youtube' : (url ? 'url' : 'custom-sim'),
+        youtubeId: ytId || null,
+        audioUrl: url || null,
+        freq: 220,
+        noiseType: 'sine'
+      });
+
+      titleInput.value = '';
+      artistInput.value = '';
+      urlInput.value = '';
+      document.getElementById('custom-track-form').classList.add('hidden');
+
+      appState.trackIndex = 0;
+      renderPlaylist();
+      updatePlayerMetaUI();
+      if (!appState.audioPlaying) {
+        toggleAudioPlay();
+      } else {
+        stopAllAudioSources();
+        startCurrentTrackAudio();
+      }
+      showToast(`'${title}' 곡이 플레이리스트에 추가되었습니다`);
+    }
+
+    function removeTrack(event, idx) {
+      event.stopPropagation();
+      const removed = tracks[idx];
+      if (removed && removed.sourceType === 'file' && removed.audioUrl) {
+        URL.revokeObjectURL(removed.audioUrl);
+      }
+      tracks.splice(idx, 1);
+      if (appState.trackIndex >= tracks.length) {
+        appState.trackIndex = Math.max(0, tracks.length - 1);
+      }
+      renderPlaylist();
+      updatePlayerMetaUI();
+      if (appState.audioPlaying) {
+        stopAllAudioSources();
+        startCurrentTrackAudio();
+      }
+      showToast('플레이리스트에서 곡을 삭제했습니다');
+    }
+
+    function updatePlayerMetaUI() {
+      const track = tracks[appState.trackIndex];
+      if (!track) return;
+
+      document.getElementById('player-current-title').textContent = track.name;
+      document.getElementById('player-current-artist').textContent = track.artist;
+      document.getElementById('quick-track-name').textContent = track.name;
+
+      const badge = document.getElementById('player-source-badge');
+      const ytBox = document.getElementById('youtube-embed-box');
+      const ytIframe = document.getElementById('youtube-iframe');
+
+      if (track.sourceType === 'youtube' && track.youtubeId) {
+        badge.textContent = 'YouTube 연동';
+        ytBox.classList.remove('hidden');
+        ytIframe.src = `https://www.youtube.com/embed/${track.youtubeId}?autoplay=${appState.audioPlaying ? 1 : 0}&rel=0`;
+      } else {
+        ytBox.classList.add('hidden');
+        ytIframe.src = '';
+        if (track.sourceType === 'file') {
+          badge.textContent = '내 기기 음악';
+        } else if (track.sourceType === 'app-link') {
+          badge.textContent = '폰 앱 스트리밍';
+        } else if (track.sourceType === 'url' || track.sourceType === 'custom-sim') {
+          badge.textContent = '사용자 지정 곡';
+        } else {
+          badge.textContent = '힐링 프리셋';
+        }
+      }
+
+      // 시크바 초기화
+      document.getElementById('audio-progress-slider').value = 0;
+      document.getElementById('audio-current-time').textContent = '00:00';
+      document.getElementById('audio-total-time').textContent =
+        (track.sourceType === 'file' || track.sourceType === 'url') ? '00:00' : (track.sourceType === 'youtube' ? 'YouTube 재생' : '∞ 앰비언트');
+    }
+
+    function selectTrack(idx) {
+      appState.trackIndex = idx;
+      renderPlaylist();
+      updatePlayerMetaUI();
+
+      if (appState.audioPlaying) {
+        stopAllAudioSources();
+        startCurrentTrackAudio();
+      }
+      showToast(`선택된 곡: ${tracks[idx].name}`);
+    }
+
+    function prevTrack() {
+      if (!appState.power) return;
+      const nextIdx = (appState.trackIndex - 1 + tracks.length) % tracks.length;
+      selectTrack(nextIdx);
+      if (!appState.audioPlaying) toggleAudioPlay();
+    }
+
+    function nextTrack(autoAdvance = false) {
+      if (!appState.power) return;
+      const nextIdx = (appState.trackIndex + 1) % tracks.length;
+      selectTrack(nextIdx);
+      if (!appState.audioPlaying && !autoAdvance) toggleAudioPlay();
+    }
+
+    function seekAudio(pct) {
+      const track = tracks[appState.trackIndex];
+      if ((track.sourceType === 'file' || track.sourceType === 'url') && htmlAudio.duration && !isNaN(htmlAudio.duration)) {
+        htmlAudio.currentTime = (Number(pct) / 100) * htmlAudio.duration;
+      }
+    }
+
+    function updateVisualizerBars(isPlaying) {
+      const bars = document.querySelectorAll('#player-eq-bars span');
+      bars.forEach((bar, i) => {
+        if (isPlaying) {
+          bar.classList.add('wave-bar');
+          bar.style.animationDelay = `${i * 0.15}s`;
+        } else {
+          bar.classList.remove('wave-bar');
+        }
+      });
+    }
+
+    async function toggleAudioPlay() {
+      if (!appState.power) return;
+      appState.audioPlaying = !appState.audioPlaying;
+
+      const playSvg = document.getElementById('audio-play-svg');
+      const quickIcon = document.getElementById('quick-audio-icon');
+      const quickStatus = document.getElementById('quick-audio-status');
+
+      if (appState.audioPlaying) {
+        await startCurrentTrackAudio();
+        const pausePath = '<path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>';
+        playSvg.innerHTML = pausePath;
+        playSvg.classList.remove('ml-0.5');
+        quickIcon.innerHTML = `<svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">${pausePath}</svg>`;
+        quickIcon.className = 'w-6 h-6 rounded-full bg-amberGold flex items-center justify-center text-charcoal';
+        quickStatus.textContent = '재생 중 · 볼륨 ' + appState.volume + '%';
+        updateVisualizerBars(true);
+        showToast(`재생 중: ${tracks[appState.trackIndex].name}`);
+      } else {
+        stopAllAudioSources();
+        const playPath = '<path d="M8 5v14l11-7z"/>';
+        playSvg.innerHTML = playPath;
+        playSvg.classList.add('ml-0.5');
+        quickIcon.innerHTML = `<svg class="w-3 h-3 ml-0.5" fill="currentColor" viewBox="0 0 24 24">${playPath}</svg>`;
+        quickIcon.className = 'w-6 h-6 rounded-full bg-sand flex items-center justify-center text-charcoal';
+        quickStatus.textContent = '일시정지됨';
+        updateVisualizerBars(false);
+      }
+      notifyParent();
+    }
+
+    // Tone.js 프리셋과 HTML5 사용자 오디오가 겹치지 않도록 상호 배타적으로 실행
+    async function startCurrentTrackAudio() {
+      stopAllAudioSources();
+      const track = tracks[appState.trackIndex];
+      if (!track) return;
+
+      if (track.sourceType === 'youtube' && track.youtubeId) {
+        const ytBox = document.getElementById('youtube-embed-box');
+        const ytIframe = document.getElementById('youtube-iframe');
+        ytBox.classList.remove('hidden');
+        ytIframe.src = `https://www.youtube.com/embed/${track.youtubeId}?autoplay=1&rel=0`;
+        return;
+      }
+
+      if ((track.sourceType === 'file' || track.sourceType === 'url') && track.audioUrl) {
+        try {
+          htmlAudio.src = track.audioUrl;
+          htmlAudio.volume = appState.volume / 100;
+          await htmlAudio.play();
+        } catch (err) {
+          console.warn('HTML5 Audio play fallback:', err);
+          showToast('오디오 스트림을 불러올 수 없어 힐링 사운드로 전환합니다');
+          startToneSynthFallback(track);
+        }
+      } else {
+        await Tone.start();
+        startToneSynthFallback(track);
+      }
+    }
+
+    function startToneSynthFallback(track) {
+      try {
+        const db = (appState.volume / 100) * 28 - 34;
+
+        if (track.noiseType === 'sine' || track.sourceType === 'custom-sim') {
+          toneSynth = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: 'sine' },
+            envelope: { attack: 0.6, decay: 1.2, sustain: 0.3, release: 2.5 }
+          }).toDestination();
+          toneSynth.volume.value = db;
+          const notes = track.sourceType === 'custom-sim'
+            ? ['F4', 'A4', 'C5', 'E5', 'D5', 'C5']
+            : ['C4', 'E4', 'G4', 'B4', 'A4', 'G4'];
+          let step = 0;
+          pianoLoop = new Tone.Loop(time => {
+            toneSynth.triggerAttackRelease(notes[step % notes.length], '2n', time);
+            step++;
+          }, '1.4s').start(0);
+          Tone.Transport.start();
+        } else {
+          toneFilter = new Tone.Filter((track.freq || 120) * 2.5, 'lowpass').toDestination();
+          toneNoise = new Tone.Noise(track.noiseType || 'pink').connect(toneFilter);
+          toneNoise.volume.value = db;
+          toneNoise.start();
+        }
+      } catch (e) {
+        console.warn('Tone playback fallback:', e);
+      }
+    }
+
+    function stopAllAudioSources() {
+      try {
+        htmlAudio.pause();
+      } catch (e) {}
+      try {
+        const ytIframe = document.getElementById('youtube-iframe');
+        if (ytIframe && ytIframe.src) ytIframe.src = '';
+      } catch (e) {}
+      try {
+        if (toneNoise) { toneNoise.stop(); toneNoise.dispose(); toneNoise = null; }
+        if (toneFilter) { toneFilter.dispose(); toneFilter = null; }
+        if (pianoLoop) { pianoLoop.stop(); pianoLoop.dispose(); pianoLoop = null; }
+        if (toneSynth) { toneSynth.dispose(); toneSynth = null; }
+      } catch (e) {}
+    }
+
+    function setAudioVolume(val) {
+      appState.volume = Number(val);
+      document.getElementById('volume-label').textContent = `${val}%`;
+      htmlAudio.volume = appState.volume / 100;
+
+      if (appState.audioPlaying) {
+        document.getElementById('quick-audio-status').textContent = `재생 중 · 볼륨 ${val}%`;
+        const db = (appState.volume / 100) * 28 - 34;
+        if (toneNoise) toneNoise.volume.value = db;
+        if (toneSynth) toneSynth.volume.value = db;
+      }
+    }
+
+    // 6. AI 스마트 케어 기능
+    function runAiScan() {
+      if (!appState.power) return;
+      const scanOverlay = document.getElementById('ai-scan-overlay');
+      const scanBar = document.getElementById('ai-scan-bar');
+      const btnText = document.getElementById('ai-scan-btn-text');
+      const resultBox = document.getElementById('ai-scan-result');
+
+      scanOverlay.classList.remove('hidden');
+      scanBar.classList.remove('hidden');
+      btnText.textContent = '척추 곡선 및 압력 분포 분석 중...';
+      appState.aiScanning = true;
+      notifyParent();
+
+      setTimeout(() => {
+        appState.aiScanning = false;
+        scanOverlay.classList.add('hidden');
+        scanBar.classList.add('hidden');
+        btnText.textContent = '다시 체형 스캔하기';
+        resultBox.classList.remove('hidden');
+
+        // AI 최적 상태 자동 반영
+        setReclineMode('massage');
+        setHeatLevel(2);
+        appState.zones = { neck: true, back: false, waist: true, hip: false };
+        setTechnique('웨이브');
+        setIntensity(3);
+        appState.massageActive = true;
+        renderMassageVisuals();
+        showToast('AI 맞춤 케어 모드가 자동 적용되었습니다');
+      }, 2200);
+    }
+
+    function applyAiPreset(preset) {
+      if (!appState.power) return;
+      if (preset === 'evening') {
+        setReclineMode('relax');
+        setHeatLevel(2);
+        setLightColor('#E6A15C', '웜 앰버 골드');
+        setLightBrightness(85);
+        selectAllZones();
+        setTechnique('웨이브');
+        setTimerMinutes(30);
+        appState.massageActive = true;
+        renderMassageVisuals();
+        showToast('AI 추천: 퇴근 후 릴렉스 코스가 적용되었습니다');
+      } else if (preset === 'desk') {
+        setReclineMode('massage');
+        setHeatLevel(3);
+        appState.zones = { neck: true, back: true, waist: true, hip: false };
+        setTechnique('지압');
+        setIntensity(4);
+        setTimerMinutes(15);
+        appState.massageActive = true;
+        renderMassageVisuals();
+        showToast('AI 추천: 거북목·허리 집중 케어가 시작됩니다');
+      } else if (preset === 'sleep') {
+        setReclineMode('relax');
+        setHeatLevel(1);
+        setLightColor('#B8A1D9', '릴렉스 라벤더');
+        setLightBrightness(45);
+        selectAllZones();
+        setTechnique('주무름');
+        setIntensity(1);
+        setTimerMinutes(45);
+        selectTrack(0);
+        if (!appState.audioPlaying) toggleAudioPlay();
+        appState.massageActive = true;
+        renderMassageVisuals();
+        showToast('AI 추천: 라벤더 나이트 숙면 모드가 실행됩니다');
+      }
+    }
+
+    // 7. AI 음성 제어 모달
+    function openVoiceModal() {
+      if (!appState.power) return;
+      document.getElementById('voice-prompt-status').textContent = '"원하시는 휴식 모드를 말씀해 주세요"';
+      document.getElementById('voice-modal').classList.remove('hidden');
+    }
+
+    function closeVoiceModal() {
+      document.getElementById('voice-modal').classList.add('hidden');
+    }
+
+    function executeVoiceCommand(cmd) {
+      const statusEl = document.getElementById('voice-prompt-status');
+      if (cmd === 'relax') {
+        statusEl.textContent = '✓ "릴렉스 모드로 전환합니다."';
+        setReclineMode('relax');
+      } else if (cmd === 'warm') {
+        statusEl.textContent = '✓ "웜 앰버 골드 조명과 온열 2단계를 켭니다."';
+        setLightColor('#E6A15C', '웜 앰버 골드');
+        setLightBrightness(90);
+        setHeatLevel(2);
+      } else if (cmd === 'shoulder') {
+        statusEl.textContent = '✓ "목·어깨 집중 지압과 파도 소리를 시작합니다."';
+        setReclineMode('massage');
+        appState.zones = { neck: true, back: true, waist: false, hip: false };
+        setTechnique('지압');
+        setIntensity(4);
+        appState.massageActive = true;
+        renderMassageVisuals();
+        selectTrack(0);
+        if (!appState.audioPlaying) toggleAudioPlay();
+      }
+      setTimeout(closeVoiceModal, 950);
+    }
+
+    function notifyParent() {
+      if (window.self === window.top) return;
+      try {
+        window.parent.postMessage({
+          type: 'wave-app-state',
+          state: {
+            power: appState.power,
+            reclineMode: appState.reclineMode,
+            heatLevel: appState.heatLevel,
+            massageActive: appState.massageActive,
+            lightOn: appState.lightOn,
+            lightBrightness: appState.lightBrightness,
+            lightColor: appState.lightColor,
+            audioPlaying: appState.audioPlaying,
+            aiScanning: appState.aiScanning
+          }
+        }, '*');
+      } catch (e) {}
+    }
+
+    window.addEventListener('message', (e) => {
+      if (!e.data || typeof e.data !== 'object') return;
+      if (e.data.type === 'wave-app-pause') {
+        if (appState.audioPlaying) toggleAudioPlay();
+      } else if (e.data.type === 'wave-app-sync') {
+        notifyParent();
+      }
+    });
+
+    function renderAll() {
+      renderLighting();
+      renderMassageVisuals();
+      updateTimerDisplay();
+      notifyParent();
+    }
+  </script>
+</body>
+</html>
